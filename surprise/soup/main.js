@@ -70,9 +70,20 @@ function CreateGround() {
     const size = 60, segments = 180;
     const geo = new THREE.PlaneGeometry(size, size, segments, segments);
 
+    geo.rotateX(-Math.PI / 2);
+
+    // deform ground to be moundy
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i ++) {
+        pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+
     const mat = new THREE.MeshStandardMaterial({
         color: '#eef3ff', 
-        roughenss: 0.92, 
+        roughness: 0.92, 
         metalness: 0.0,
     });
     const ground = new THREE.Mesh(geo, mat);
@@ -82,3 +93,8 @@ function CreateGround() {
 }
 
 scene.add(CreateGround());
+
+const tempFill = new THREE.HemisphereLight('#ffffff', '#8899bb', 1.0);
+const tempSun = new THREE.DirectionalLight('#ffffff', 1.5);
+tempSun.position.set(5, 10, 4);
+scene.add(tempFill, tempSun);
