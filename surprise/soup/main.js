@@ -188,6 +188,8 @@ function tierProfile({ height, radius }) {
         const s = i / profileSteps;
         pts.push(mid(s).addScaledVector(normal(s), half));
     }
+    const top = pts.slice(); // save a copy for the snow cap later
+
     const end = mid(1), n1 = normal(1), a0 = Math.atan2(n1.y, n1.x);
     for (let i = 1; i < capSteps; i++) {                     // rounded rim: half circle around the midline's end
         const a = a0 - Math.PI * i / capSteps;
@@ -201,7 +203,7 @@ function tierProfile({ height, radius }) {
     pts.push(new THREE.Vector2(0, pts[pts.length - 1].y)); // close the underside on the axis
 
     // LatheGeometry makes faces point outward when the outline runs this way around
-    return pts.reverse();
+    return {outline: pts.reverse(), top: top};
 }
 
 // Scallop shape for one tier. Does the per-tier setup once and returns a function
@@ -218,6 +220,29 @@ function makeScallop({ height, radius }, seed) {
         const lobe = Math.abs(Math.sin(n * (theta + seed) / 2)) ** lobeRoundness; // 1 at a lobe's center, 0 at a pinch
         const weight = 1 - smoothstep(y, rimY, fadeTop);                          // 1 at/below the rim, 0 above fadeTop
         return lobeDepth * weight * (1 - lobe);
+    };
+}
+
+// Top surface of one tier (unscalloped), from tierProfile's `top` points.
+// Returns surfaceAt(f): f = 0 at the tip, 1 at the rim -> { point, normal } as 2D vectors
+// (x = distance from the trunk, y = height, tier-local). normal points up/out, length 1.
+function makeSurface(top) {
+    const last = top.length - 1;
+
+    return (f) => {
+        const idx = f * last;
+        const i0 = Math.min(Math.floor(idx), last - 1); // so top[i0 + 1] always exists, even at f = 1
+        const t = idx - i0;                             // 0..1 between top[i0] and top[i0 + 1]
+
+        const point = new THREE.Vector2().lerpVectors(top[i0], top[i0 + 1], t);
+
+        // on the trunk axis (the tip): straight up, so the snow closes into a point instead of a ring
+        if (point.x < 1e-6) return { point, normal: new THREE.Vector2(0, 1) };
+
+        const tangent = top[i0 + 1].clone().sub(top[i0]);                  // direction the outline runs here
+        const normal = new THREE.Vector2(-tangent.y, tangent.x).normalize(); // tangent turned 90° counterclockwise
+        if (normal.y < 0) normal.negate();                                  // safety net: always point up/out
+        return { point, normal };
     };
 }
 
@@ -244,7 +269,8 @@ function scallopTier(geo, inset) {
 
 function createFoliageTier(tier, seed) {
     const { bottom } = tier;
-    const lathe = new THREE.LatheGeometry(tierProfile(tier), TREE.latheSegments); // base already at y = 0
+    const { outline, top } = tierProfile(tier);
+    const lathe = new THREE.LatheGeometry(outline, TREE.latheSegments); // base already at y = 0
     const inset = makeScallop(tier, seed);
     const geo = scallopTier(lathe, inset);
 
@@ -254,6 +280,18 @@ function createFoliageTier(tier, seed) {
     mesh.receiveShadow = true;
     mesh.userData.seed = seed;   // for per-tier variation (snow drips)
     mesh.userData.inset = inset; // the tier's scallop shape, for snow and ornaments
+
+    mesh.userData.surfaceAt = makeSurface(top);
+
+    const geometry = new THREE.SphereGeometry(0.03, 16, 16);
+    const material = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+    for (let f = 0; f < 1.1; f += 0.25) {
+        let { point, normal } = mesh.userData.surfaceAt(f);
+        const sphere = new THREE.Mesh(geometry, material);
+        sphere.position.set(point.x, point.y, 0);
+        mesh.add(sphere);
+    }
+
     return mesh;
 }
 
