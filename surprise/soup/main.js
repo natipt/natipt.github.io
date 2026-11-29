@@ -288,8 +288,13 @@ function createFoliageTier(tier, seed) {
     for (let f = 0; f < 1.1; f += 0.25) {
         let { point, normal } = mesh.userData.surfaceAt(f);
         const sphere = new THREE.Mesh(geometry, material);
-        sphere.position.set(point.x, point.y, 0);
+        sphere.position.set(point.x - mesh.userData.inset(point.y, 0), point.y, 0);
         mesh.add(sphere);
+
+        const direction = new THREE.Vector3(normal.x, normal.y, 0);
+        const origin = sphere.position;
+        const arrow = new THREE.ArrowHelper(direction, origin, 0.2, 0xff00ff);
+        mesh.add(arrow);   
     }
 
     return mesh;
