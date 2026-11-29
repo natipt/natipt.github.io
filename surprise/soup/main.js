@@ -148,9 +148,17 @@ const TREE = {
     ],
 
     // snowcap settings
-    snowCover: 0.8, // how far down the top of each tier the snow reaches
-    snowThickness: 0.07,
+    snowCover: 0.65, // how far down the top of each tier the snow reaches
+    snowThickness: 0.08, // how thick the clay snow layer is; also the diameter of its rounded edge
     snowRows: 24, // grid rows tip to edge
+    snowBeadSteps: 10,    // rows around the rounded edge (half circle)
+    snowUnderRows: 4,     // rows on the hidden underside
+    snowUnderLength: 0.1, // how far the underside runs back up inside the tier (in f units)
+    dripLength: 0.5,
+    dripSharpness: 3, 
+    dripFrequency: 1.5,
+    snowLip: 0.25, // fraction of the top surface (near the edge) where the snow blends from its smooth wave to following the lobes exactly
+    snowTuck: 0.01, // how far snocap sinks into tier
 };
 TREE.foliageBottom = groundY + TREE.trunkVisible;
 TREE.top = TREE.foliageBottom + Math.max(...TREE.tiers.map(t => t.bottom + t.height)); // tip of the tree
@@ -222,11 +230,13 @@ function makeScallop({ height, radius }, seed) {
     const rimY = thickness / 2;                  // height of the middle of the rounded rim
     const fadeTop = rimY + lobeReach * height;   // lobes are gone by here
 
-    return (y, theta) => {
+    const inset = (y, theta) => {
         const lobe = Math.abs(Math.sin(n * (theta + seed) / 2)) ** lobeRoundness; // 1 at a lobe's center, 0 at a pinch
         const weight = 1 - smoothstep(y, rimY, fadeTop);                          // 1 at/below the rim, 0 above fadeTop
         return lobeDepth * weight * (1 - lobe);
     };
+    inset.lobes = n; // share the lobe count so the snow's wave can stay in sync
+    return inset;
 }
 
 // Top surface of one tier (unscalloped), from tierProfile's `top` points.
@@ -253,28 +263,69 @@ function makeSurface(top) {
 }
 
 function createSnowCap(surfaceAt, inset, seed) {
-    const { snowRows, latheSegments, snowCover, snowThickness } = TREE;
+    const { snowRows, snowBeadSteps, snowUnderRows, snowUnderLength, latheSegments, snowCover, snowThickness,
+            dripLength, dripFrequency, dripSharpness, snowLip, snowTuck } = TREE;
+
+    // Cross-section of the snow, a closed outline like the tier's skirt:
+    //   top:   tip -> drip edge, snowThickness above the tier
+    //   bead:  half circle at the edge that rolls over and under (fat rounded edge)
+    //   under: back up the slope a little, snowTuck *inside* the tier, so it's hidden
+    // Each row of the grid is one point of that outline; rows[k] says which part and where.
+    const rows = [];
+    for (let j = 0; j <= snowRows; j++)      rows.push({ part: 'top',   u: j / snowRows });            // u: 0 tip -> 1 edge
+    for (let j = 1; j <= snowBeadSteps; j++) rows.push({ part: 'bead',  a: Math.PI * j / snowBeadSteps }); // a: 0 -> 180° around the bead
+    for (let j = 1; j <= snowUnderRows; j++) rows.push({ part: 'under', back: j / snowUnderRows });     // back: 0 -> 1 up the underside
+    const N = rows.length - 1;
 
     // Dummy grid: a cylinder of radius 1, used only for its rows/columns of vertices and triangles.
-    // Each vertex's y is -u, where u = 0 is the tip row and u = 1 is the edge row.
-    // Points go from y = -1 UP to y = 0 so the lathe's faces point outward.
+    // Row k sits at y = -k/N. Points go from y = -1 UP to y = 0 so the lathe's faces point outward.
     const gridPoints = [];
-    for (let i = snowRows; i >= 0; i--) {
-        gridPoints.push(new THREE.Vector2(1, -i / snowRows));
+    for (let k = N; k >= 0; k--) {
+        gridPoints.push(new THREE.Vector2(1, -k / N));
     }
     const geo = new THREE.LatheGeometry(gridPoints, latheSegments);
 
-    // TODO: move every vertex (u = -y, theta = atan2(z, x)) onto the tier surface
-    const pos = geo.attributes.position; 
-    for (let i =0; i < pos.count; i++) {
-        const u = -1 * pos.getY(i);
-        const theta = Math.atan2(pos.getZ(i), pos.getX(i));
-        let f = u * snowCover;
+    const g = x => x - x * x / 2;                        // rounds off the pinches for the smooth snow inset
+    const beadCenter = (snowThickness - snowTuck) / 2;   // bead circle's center, as an offset from the tier surface
+    const beadRadius = (snowThickness + snowTuck) / 2;   // from +snowThickness (top) round to -snowTuck (under)
 
-        const {point, normal} = surfaceAt(f);
-        let r = point.x + normal.x * snowThickness;
-        let h = point.y + normal.y * snowThickness;
-        pos.setXYZ(i, r * Math.cos(theta),h,r * Math.sin(theta));
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+        const row = rows[Math.round(-pos.getY(i) * N)];
+        const theta = Math.atan2(pos.getZ(i), pos.getX(i));
+
+        // drip edge for this column: noise sampled on a circle (no seam), remapped to 0..1 and sharpened
+        let d = simplex.noise(Math.cos(theta) * dripFrequency, Math.sin(theta) * dripFrequency + seed * 10);
+        d = (d * 0.5 + 0.5) ** dripSharpness;
+        const edge = Math.min(snowCover + dripLength * d, 1.1);
+
+        // f: where along the tier surface. off: distance out along the normal. along: distance down the slope (bead only).
+        // k: how much to follow the foliage's real lobes (0 = smooth snow inset, 1 = exactly the foliage inset)
+        let f, off, along = 0, k;
+        if (row.part === 'top') {
+            f = row.u * edge;
+            off = snowThickness;
+            k = THREE.MathUtils.clamp((row.u - (1 - snowLip)) / snowLip, 0, 1);
+        } else if (row.part === 'bead') {
+            f = edge;
+            off = beadCenter + beadRadius * Math.cos(row.a);
+            along = beadRadius * Math.sin(row.a);
+            k = 1;
+        } else {
+            f = Math.max(0, edge - snowUnderLength * row.back);
+            off = -snowTuck;
+            k = 1;
+        }
+
+        const { point, normal } = surfaceAt(f);
+        // down-slope direction is the normal turned 90° clockwise: (normal.y, -normal.x)
+        const h = point.y + normal.y * off - normal.x * along;
+
+        const maxHere = inset(h, -seed);
+        const snowInset = maxHere > 1e-6 ? 0.6 * maxHere * g(inset(h, theta) / maxHere) : 0;
+        const usedInset = THREE.MathUtils.lerp(snowInset, inset(h, theta), k);
+        const r = Math.max(0, point.x + normal.x * off + normal.y * along - usedInset);
+        pos.setXYZ(i, r * Math.cos(theta), h, r * Math.sin(theta));
     }
 
     geo.computeVertexNormals();
