@@ -29,7 +29,7 @@ controls.target.set(0, 1.6, 0); // center of the orbiting -- TODO: set to middle
 controls.enableDamping = true;
 controls.minDistance = 4;
 controls.maxDistance = 25;
-controls.maxPolarAngle = Math.PI * 0.48; // never dip below ground
+// controls.maxPolarAngle = Math.PI * 0.48; // never dip below ground
 controls.update();
 
 // -- Loop --
@@ -118,14 +118,21 @@ tempSun.position.set(5, 10, 4);
 scene.add(tempFill, tempSun);
 
 // -- Tree -- 
-const groundY = groundHeight(0, 0); // everything about the tree sits relative to the ground
+const groundY = groundHeight(0, 0); 
 
 const TREE = {
     trunkHeight: 0.9,
     trunkSink: 0.05,     // how far the trunk sinks into the snow, so there's never a gap
     trunkVisible: 0.75,  // ground -> bottom of the lowest tier
 
-    // each tier is a cone; bottom is measured from the bottom of the lowest tier
+    // tier shape (shared by all tiers)
+    concavity: 1.2,      // 1 = straight sides, >1 = sides curve inward
+    thickness: 0.12,     // how thick the clay "skirt" is; also sets how round the rim is
+    profileSteps: 24,    // points along each side of the profile
+    capSteps: 10,        // points around the rounded rim
+    latheSegments: 64,   // slices around the trunk
+
+    // each tier: bottom is measured from the bottom of the lowest tier
     tiers: [
         { bottom: 0.00, height: 1.7, radius: 1.30 },
         { bottom: 0.88, height: 1.38, radius: 1.025 },
@@ -152,9 +159,47 @@ const foliageMaterial = new THREE.MeshStandardMaterial({
     roughness: 0.85,
 })
 
-function createFoliageTier({ bottom, height, radius }, seed) {
-    const geo = new THREE.ConeGeometry(radius, height, 40, 6);
-    geo.translate(0, height / 2, 0); // move the origin from the cone's middle to its base
+// 2D outline of one tier (x = distance from trunk, y = height), spun around the trunk by LatheGeometry.
+// It's a closed loop around a thick "skirt": top surface (tip -> rim), rounded rim, underside (rim -> tip).
+function tierProfile({ height, radius }) {
+    const { concavity: p, thickness: T, profileSteps, capSteps } = TREE;
+    const half = T / 2;
+    const tipY = height - half, endX = radius - half, endY = half;
+
+    // midline of the skirt, s = 0 at the tip, 1 at the rim.
+    // concave because x grows like s^p while y falls in a straight line
+    const mid = s => new THREE.Vector2(endX * s ** p, THREE.MathUtils.lerp(tipY, endY, s));
+    // unit normal of the midline, pointing up/out of the top surface
+    const normal = s => {
+        const dx = endX * p * Math.max(s, 1e-4) ** (p - 1); // derivative of x (guard: 0^negative)
+        const dy = endY - tipY;                             // derivative of y (negative: going down)
+        return new THREE.Vector2(-dy, dx).normalize();
+    };
+
+    const pts = [new THREE.Vector2(0, height)];             // top tip, on the trunk axis
+    for (let i = 1; i <= profileSteps; i++) {               // top surface: midline pushed out by half the thickness
+        const s = i / profileSteps;
+        pts.push(mid(s).addScaledVector(normal(s), half));
+    }
+    const end = mid(1), n1 = normal(1), a0 = Math.atan2(n1.y, n1.x);
+    for (let i = 1; i < capSteps; i++) {                     // rounded rim: half circle around the midline's end
+        const a = a0 - Math.PI * i / capSteps;
+        pts.push(new THREE.Vector2(end.x + Math.cos(a) * half, end.y + Math.sin(a) * half));
+    }
+    for (let i = profileSteps; i >= 1; i--) {               // underside: midline pushed in by half the thickness
+        const s = i / profileSteps;
+        const q = mid(s).addScaledVector(normal(s), -half);
+        if (q.x > 0) pts.push(q);                           // near the tip it would cross the axis; skip those
+    }
+    pts.push(new THREE.Vector2(0, pts[pts.length - 1].y)); // close the underside on the axis
+
+    // LatheGeometry makes faces point outward when the outline runs this way around
+    return pts.reverse();
+}
+
+function createFoliageTier(tier, seed) {
+    const { bottom } = tier;
+    const geo = new THREE.LatheGeometry(tierProfile(tier), TREE.latheSegments); // base already at y = 0
 
     const mesh = new THREE.Mesh(geo, foliageMaterial);
     mesh.position.y = TREE.foliageBottom + bottom;
