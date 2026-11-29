@@ -74,6 +74,14 @@ function groundHeight(x,z) {
     return h;
 }
 
+const snowMaterial = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    color: '#ffffff', 
+    roughness: 0.92, 
+    metalness: 0.0,
+    sheen: 1, sheenColor: '#bcd3ff', sheenRoughness: 0.6,
+});
+
 function CreateGround() {
     const size = 60, segments = 180;
     const geo = new THREE.PlaneGeometry(size, size, segments, segments);
@@ -95,16 +103,9 @@ function CreateGround() {
 
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-    const mat = new THREE.MeshPhysicalMaterial({
-        vertexColors: true,
-        color: '#ffffff', 
-        roughness: 0.92, 
-        metalness: 0.0,
-        sheen: 1, sheenColor: '#bcd3ff', sheenRoughness: 0.6,
-    });
     // TODO: ADD GLITTER !!
     // TODO: maybe even add sled tracks??
-    const ground = new THREE.Mesh(geo, mat);
+    const ground = new THREE.Mesh(geo, snowMaterial);
     ground.receiveShadow = true;
     ground.name = 'ground';
     return ground;
@@ -145,6 +146,11 @@ const TREE = {
         { bottom: 0.88, height: 1.38, radius: 1.025 },
         { bottom: 1.7, height: 0.97, radius: 0.7 },
     ],
+
+    // snowcap settings
+    snowCover: 0.8, // how far down the top of each tier the snow reaches
+    snowThickness: 0.07,
+    snowRows: 24, // grid rows tip to edge
 };
 TREE.foliageBottom = groundY + TREE.trunkVisible;
 TREE.top = TREE.foliageBottom + Math.max(...TREE.tiers.map(t => t.bottom + t.height)); // tip of the tree
@@ -164,7 +170,7 @@ scene.add(trunk);
 const foliageMaterial = new THREE.MeshStandardMaterial({
     color: '#1d5236', 
     roughness: 0.85,
-})
+});
 
 // 2D outline of one tier (x = distance from trunk, y = height), spun around the trunk by LatheGeometry.
 // It's a closed loop around a thick "skirt": top surface (tip -> rim), rounded rim, underside (rim -> tip).
@@ -246,6 +252,43 @@ function makeSurface(top) {
     };
 }
 
+function createSnowCap(surfaceAt, inset, seed) {
+    const { snowRows, latheSegments, snowCover, snowThickness } = TREE;
+
+    // Dummy grid: a cylinder of radius 1, used only for its rows/columns of vertices and triangles.
+    // Each vertex's y is -u, where u = 0 is the tip row and u = 1 is the edge row.
+    // Points go from y = -1 UP to y = 0 so the lathe's faces point outward.
+    const gridPoints = [];
+    for (let i = snowRows; i >= 0; i--) {
+        gridPoints.push(new THREE.Vector2(1, -i / snowRows));
+    }
+    const geo = new THREE.LatheGeometry(gridPoints, latheSegments);
+
+    // TODO: move every vertex (u = -y, theta = atan2(z, x)) onto the tier surface
+    const pos = geo.attributes.position; 
+    for (let i =0; i < pos.count; i++) {
+        const u = -1 * pos.getY(i);
+        const theta = Math.atan2(pos.getZ(i), pos.getX(i));
+        let f = u * snowCover;
+
+        const {point, normal} = surfaceAt(f);
+        let r = point.x + normal.x * snowThickness;
+        let h = point.y + normal.y * snowThickness;
+        pos.setXYZ(i, r * Math.cos(theta),h,r * Math.sin(theta));
+    }
+
+    geo.computeVertexNormals();
+
+    // vertex colors: all white for now (snowMaterial multiplies its color by these)
+    const colors = new Float32Array(pos.count * 3).fill(1); // r, g, b per vertex
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const snow = new THREE.Mesh(geo, snowMaterial);
+    snow.castShadow = true;
+    snow.receiveShadow = true;
+    return snow;
+}
+
 // Pinch the tier's rim into lobes using inset(y, theta) from makeScallop.
 // Returns a new geometry (mergeVertices makes a copy).
 function scallopTier(geo, inset) {
@@ -283,19 +326,22 @@ function createFoliageTier(tier, seed) {
 
     mesh.userData.surfaceAt = makeSurface(top);
 
-    const geometry = new THREE.SphereGeometry(0.03, 16, 16);
-    const material = new THREE.MeshBasicMaterial({ color: 0xffff00 });
-    for (let f = 0; f < 1.1; f += 0.25) {
-        let { point, normal } = mesh.userData.surfaceAt(f);
-        const sphere = new THREE.Mesh(geometry, material);
-        sphere.position.set(point.x - mesh.userData.inset(point.y, 0), point.y, 0);
-        mesh.add(sphere);
+    mesh.add(createSnowCap(mesh.userData.surfaceAt, inset, seed));
 
-        const direction = new THREE.Vector3(normal.x, normal.y, 0);
-        const origin = sphere.position;
-        const arrow = new THREE.ArrowHelper(direction, origin, 0.2, 0xff00ff);
-        mesh.add(arrow);   
-    }
+    // DEBUG
+    // const geometry = new THREE.SphereGeometry(0.03, 16, 16);
+    // const material = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+    // for (let f = 0; f < 1.1; f += 0.25) {
+    //     let { point, normal } = mesh.userData.surfaceAt(f);
+    //     const sphere = new THREE.Mesh(geometry, material);
+    //     sphere.position.set(point.x - mesh.userData.inset(point.y, 0), point.y, 0);
+    //     mesh.add(sphere);
+
+    //     const direction = new THREE.Vector3(normal.x, normal.y, 0);
+    //     const origin = sphere.position;
+    //     const arrow = new THREE.ArrowHelper(direction, origin, 0.2, 0xff00ff);
+    //     mesh.add(arrow);   
+    // }
 
     return mesh;
 }
