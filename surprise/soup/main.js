@@ -204,26 +204,34 @@ function tierProfile({ height, radius }) {
     return pts.reverse();
 }
 
-// Scallops: pinch the rim inward between lobes, going around the trunk.
-// Lobe tips stay at the tier's radius; the effect fades out going up the tier.
-// Returns a new geometry (mergeVertices makes a copy).
-function scallopTier(geo, { height, radius }, seed) {
+// Scallop shape for one tier. Does the per-tier setup once and returns a function
+// inset(y, theta) -> how far to pull a point at height y (tier-local) and angle theta in toward the trunk.
+// Lobe tips get 0 (they stay at the tier's radius); the effect fades out going up the tier.
+// Shared by the foliage, the snow, and later ornaments, so they all agree on where the lobes are.
+function makeScallop({ height, radius }, seed) {
     const { lobesPerUnit, lobeDepth, lobeRoundness, lobeReach, thickness } = TREE;
     const n = Math.max(1, Math.round(radius * lobesPerUnit)); // whole number, so the pattern wraps with no seam
     const rimY = thickness / 2;                  // height of the middle of the rounded rim
     const fadeTop = rimY + lobeReach * height;   // lobes are gone by here
 
+    return (y, theta) => {
+        const lobe = Math.abs(Math.sin(n * (theta + seed) / 2)) ** lobeRoundness; // 1 at a lobe's center, 0 at a pinch
+        const weight = 1 - smoothstep(y, rimY, fadeTop);                          // 1 at/below the rim, 0 above fadeTop
+        return lobeDepth * weight * (1 - lobe);
+    };
+}
+
+// Pinch the tier's rim into lobes using inset(y, theta) from makeScallop.
+// Returns a new geometry (mergeVertices makes a copy).
+function scallopTier(geo, inset) {
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
         const r = Math.hypot(x, z);
         if (r < 1e-6) continue; // on the trunk axis (tips): nothing to push
 
-        const theta = Math.atan2(z, x) + seed;                                    // angle around the trunk, offset per tier
-        const lobe = Math.abs(Math.sin(n * theta / 2)) ** lobeRoundness;         // 1 at a lobe's center, 0 at a pinch
-        const weight = 1 - smoothstep(y, rimY, fadeTop);                          // 1 at/below the rim, 0 above fadeTop
-        const newR = Math.max(0, r - lobeDepth * weight * (1 - lobe));
-        pos.setXYZ(i, x * newR / r, y, z * newR / r);                             // move straight toward the trunk
+        const newR = Math.max(0, r - inset(y, Math.atan2(z, x)));
+        pos.setXYZ(i, x * newR / r, y, z * newR / r); // move straight toward the trunk
     }
 
     // the lathe duplicates vertices along its seam; merge them so normals are smooth across it
@@ -237,13 +245,15 @@ function scallopTier(geo, { height, radius }, seed) {
 function createFoliageTier(tier, seed) {
     const { bottom } = tier;
     const lathe = new THREE.LatheGeometry(tierProfile(tier), TREE.latheSegments); // base already at y = 0
-    const geo = scallopTier(lathe, tier, seed);
+    const inset = makeScallop(tier, seed);
+    const geo = scallopTier(lathe, inset);
 
     const mesh = new THREE.Mesh(geo, foliageMaterial);
     mesh.position.y = TREE.foliageBottom + bottom;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.userData.seed = seed; // for per-tier variation later (scallops, snow drips)
+    mesh.userData.seed = seed;   // for per-tier variation (snow drips)
+    mesh.userData.inset = inset; // the tier's scallop shape, for snow and ornaments
     return mesh;
 }
 
