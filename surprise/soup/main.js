@@ -55,3 +55,30 @@ window.addEventListener('resize', () => {
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
 })
+
+// -- the ground --
+const { smoothstep } = THREE.MathUtils;
+
+function groundHeight(x,z) {
+    const r = Math.hypot(x, z);
+
+    let h = 1.0; //TODO: simplex noise
+    return h;
+}
+
+function CreateGround() {
+    const size = 60, segments = 180;
+    const geo = new THREE.PlaneGeometry(size, size, segments, segments);
+
+    const mat = new THREE.MeshStandardMaterial({
+        color: '#eef3ff', 
+        roughenss: 0.92, 
+        metalness: 0.0,
+    });
+    const ground = new THREE.Mesh(geo, mat);
+    ground.receiveShadow = true;
+    ground.name = 'ground';
+    return ground;
+}
+
+scene.add(CreateGround());
