@@ -58,11 +58,17 @@ window.addEventListener('resize', () => {
 
 // -- the ground --
 const { smoothstep } = THREE.MathUtils;
+import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
+
+const simplex = new SimplexNoise();
 
 function groundHeight(x,z) {
     const r = Math.hypot(x, z);
 
-    let h = 1.0; //TODO: simplex noise
+    // simplex.noise(x * frequency, z * frequency) * amplitude;
+    let h = (simplex.noise(x * 0.2, z * 0.2) * 0.2 
+        + simplex.noise(x * 0.05, z * 0.05) * 0.7) * smoothstep(r, 0.5, 4.5); 
+    // let h = smoothstep(r, 0.5, 6.0);
     return h;
 }
 
