@@ -401,3 +401,35 @@ const foliage = new THREE.Group();
 foliage.name = 'foliage';
 TREE.tiers.forEach((tier, i) => foliage.add(createFoliageTier(tier, i * 1.7)));
 scene.add(foliage);
+
+
+// -- Gifts --
+import { createGift, wrappingPaper } from './gifts.js';
+
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+const giftSpecs = [
+    { w: 0.55, h: 0.55, d: 0.55, pattern: 'stripes', bg: '#a3122a', fg: '#f3e9d2' },
+    { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#1e4d3a', fg: '#f6d37a' },
+    { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#2a3f7a', fg: '#e8eefc' },
+    { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#f2ece0', fg: '#b3122e' },
+    { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#d4a73a', fg: '#7a1f4d' },
+    { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#7a1f4d', fg: '#ffd9e6' },
+];
+
+const gifts = [];
+
+giftSpecs.forEach((spec, i) => {
+    const gift = createGift({
+        ...spec,
+        paper: wrappingPaper(spec.pattern, spec.bg, spec.fg, maxAniso),
+      });
+    const a = (i / giftSpecs.length) * Math.PI * 2 + 0.4;
+    const r = THREE.MathUtils.randFloat(1.05, 1.6);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    gift.position.set(x, groundHeight(x, z) - 0.02, z); // sink slightly into the snow
+    gift.rotation.y = Math.random() * Math.PI;
+    scene.add(gift);
+    gifts.push(gift);
+});
+
