@@ -118,22 +118,53 @@ tempSun.position.set(5, 10, 4);
 scene.add(tempFill, tempSun);
 
 // -- Tree -- 
-const TREE = { base: 0.45, top: 3.25, radius: 1.35 };
+const groundY = groundHeight(0, 0); // everything about the tree sits relative to the ground
 
-function treeRadiusAt(y) {
-    const k = THREE.MathUtils.clamp((y - TREE.base) / (TREE.top - TREE.base), 0, 1);
-    return TREE.radius * Math.pow(1 - k, 1.1);
-}
+const TREE = {
+    trunkHeight: 0.9,
+    trunkSink: 0.05,     // how far the trunk sinks into the snow, so there's never a gap
+    trunkVisible: 0.75,  // ground -> bottom of the lowest tier
+
+    // each tier is a cone; bottom is measured from the bottom of the lowest tier
+    tiers: [
+        { bottom: 0.00, height: 1.7, radius: 1.30 },
+        { bottom: 0.88, height: 1.38, radius: 1.025 },
+        { bottom: 1.7, height: 0.97, radius: 0.7 },
+    ],
+};
+TREE.foliageBottom = groundY + TREE.trunkVisible;
+TREE.top = TREE.foliageBottom + Math.max(...TREE.tiers.map(t => t.bottom + t.height)); // tip of the tree
 
 // trunk
 const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.17, 0.9, 14), // radius top, radius bot, height, radial segments
-    new THREE.MeshStandardMaterial({ 
-        color: '#4a2f1d', 
+    new THREE.CylinderGeometry(0.2, 0.4, TREE.trunkHeight, 14), // radius top, radius bot, height, radial segments
+    new THREE.MeshStandardMaterial({
+        color: '#4a2f1d',
         roughness: 0.95
     })
 );
-trunk.position.y = TREE.base;
+trunk.position.y = groundY - TREE.trunkSink + TREE.trunkHeight / 2; // CylinderGeometry is centered
 trunk.castShadow = true;
-
 scene.add(trunk);
+
+const foliageMaterial = new THREE.MeshStandardMaterial({
+    color: '#1d5236', 
+    roughness: 0.85,
+})
+
+function createFoliageTier({ bottom, height, radius }, seed) {
+    const geo = new THREE.ConeGeometry(radius, height, 40, 6);
+    geo.translate(0, height / 2, 0); // move the origin from the cone's middle to its base
+
+    const mesh = new THREE.Mesh(geo, foliageMaterial);
+    mesh.position.y = TREE.foliageBottom + bottom;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.seed = seed; // for per-tier variation later (scallops, snow drips)
+    return mesh;
+}
+
+const foliage = new THREE.Group();
+foliage.name = 'foliage';
+TREE.tiers.forEach((tier, i) => foliage.add(createFoliageTier(tier, i * 1.7)));
+scene.add(foliage);
