@@ -47,4 +47,11 @@ renderer.setAnimationLoop((timestamp) => {
     for (const fn of updaters) fn(dt, t);
     controls.update();
     renderer.render(scene, camera);
+});
+
+// -- Resize handler --
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight; 
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
 })
