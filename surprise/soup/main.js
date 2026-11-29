@@ -10,3 +10,24 @@ renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
+
+// -- Scene & Cam -- 
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0b1026');
+
+const camera = new THREE.PerspectiveCamera(
+    45, // vertical
+    window.innerWidth / window.innerHeight, // aspect
+    0.1, // near plane
+    200 // far plane
+);
+camera.position.set(6, 3.5, 9);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+constrols.target.set(0, 1.6, 0); // center of the orbiting -- TODO: set to middle of tree
+
+controls.enableDamping = true;
+controls.minDistance = 4;
+controls.maxDistance = 25;
+controls.maxPolarAngle = Math.PI * 0.48; // never dip below ground
+controls.update();
