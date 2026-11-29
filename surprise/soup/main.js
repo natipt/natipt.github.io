@@ -60,6 +60,7 @@ window.addEventListener('resize', () => {
 const { smoothstep } = THREE.MathUtils;
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 
+// TODO: add seed maybe
 const simplex = new SimplexNoise();
 
 function groundHeight(x,z) {
@@ -67,7 +68,7 @@ function groundHeight(x,z) {
 
     // simplex.noise(x * frequency, z * frequency) * amplitude;
     let h = (simplex.noise(x * 0.2, z * 0.2) * 0.25 
-        + simplex.noise(x * 0.05, z * 0.05) * 1.0) * smoothstep(r, 0.5, 3.5); 
+        + simplex.noise(x * 0.05, z * 0.05) * 1.0) * smoothstep(r, 3, 5); 
     // let h = smoothstep(r, 0.5, 6.0);
     return h;
 }
@@ -100,6 +101,8 @@ function CreateGround() {
         metalness: 0.0,
         sheen: 1, sheenColor: '#bcd3ff', sheenRoughness: 0.6,
     });
+    // TODO: ADD GLITTER !!
+    // TODO: maybe even add sled tracks??
     const ground = new THREE.Mesh(geo, mat);
     ground.receiveShadow = true;
     ground.name = 'ground';
@@ -113,3 +116,11 @@ const tempSun = new THREE.DirectionalLight('#ffffff', 1.5);
 tempSun.castShadow = true;
 tempSun.position.set(5, 10, 4);
 scene.add(tempFill, tempSun);
+
+// -- Tree -- 
+const TREE = { base: 0.45, top: 3.25, radius: 1.35 };
+
+function treeRadiusAt(y) {
+    const k = THREE.MathUtils.clamp((y - TREE.base) / (TREE.top - TREE.base), 0, 1);
+    return TREE.radius * Math.pow(1 - k, 1.1);
+}
