@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // -- Renderer --
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -130,7 +131,13 @@ const TREE = {
     thickness: 0.12,     // how thick the clay "skirt" is; also sets how round the rim is
     profileSteps: 24,    // points along each side of the profile
     capSteps: 10,        // points around the rounded rim
-    latheSegments: 64,   // slices around the trunk
+    latheSegments: 128,  // slices around the trunk (lobes need ~8+ each to stay smooth)
+
+    // scallops (shared by all tiers)
+    lobesPerUnit: 9,     // lobes per unit of radius, so lobes are the same size on every tier
+    lobeDepth: 0.5,     // horizontal: how far the pinches between lobes go in toward the trunk
+    lobeRoundness: 0.6,  // lobe shape: 1 = gentle wave, lower = fatter puffs with sharper pinches
+    lobeReach: 0.7,     // vertical: fraction of the tier's height where the lobes fade out
 
     // each tier: bottom is measured from the bottom of the lowest tier
     tiers: [
@@ -197,9 +204,40 @@ function tierProfile({ height, radius }) {
     return pts.reverse();
 }
 
+// Scallops: pinch the rim inward between lobes, going around the trunk.
+// Lobe tips stay at the tier's radius; the effect fades out going up the tier.
+// Returns a new geometry (mergeVertices makes a copy).
+function scallopTier(geo, { height, radius }, seed) {
+    const { lobesPerUnit, lobeDepth, lobeRoundness, lobeReach, thickness } = TREE;
+    const n = Math.max(1, Math.round(radius * lobesPerUnit)); // whole number, so the pattern wraps with no seam
+    const rimY = thickness / 2;                  // height of the middle of the rounded rim
+    const fadeTop = rimY + lobeReach * height;   // lobes are gone by here
+
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const r = Math.hypot(x, z);
+        if (r < 1e-6) continue; // on the trunk axis (tips): nothing to push
+
+        const theta = Math.atan2(z, x) + seed;                                    // angle around the trunk, offset per tier
+        const lobe = Math.abs(Math.sin(n * theta / 2)) ** lobeRoundness;         // 1 at a lobe's center, 0 at a pinch
+        const weight = 1 - smoothstep(y, rimY, fadeTop);                          // 1 at/below the rim, 0 above fadeTop
+        const newR = Math.max(0, r - lobeDepth * weight * (1 - lobe));
+        pos.setXYZ(i, x * newR / r, y, z * newR / r);                             // move straight toward the trunk
+    }
+
+    // the lathe duplicates vertices along its seam; merge them so normals are smooth across it
+    geo.deleteAttribute('uv');
+    geo.deleteAttribute('normal');
+    const merged = mergeVertices(geo);
+    merged.computeVertexNormals();
+    return merged;
+}
+
 function createFoliageTier(tier, seed) {
     const { bottom } = tier;
-    const geo = new THREE.LatheGeometry(tierProfile(tier), TREE.latheSegments); // base already at y = 0
+    const lathe = new THREE.LatheGeometry(tierProfile(tier), TREE.latheSegments); // base already at y = 0
+    const geo = scallopTier(lathe, tier, seed);
 
     const mesh = new THREE.Mesh(geo, foliageMaterial);
     mesh.position.y = TREE.foliageBottom + bottom;
