@@ -124,3 +124,16 @@ function treeRadiusAt(y) {
     const k = THREE.MathUtils.clamp((y - TREE.base) / (TREE.top - TREE.base), 0, 1);
     return TREE.radius * Math.pow(1 - k, 1.1);
 }
+
+// trunk
+const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.17, 0.9, 14), // radius top, radius bot, height, radial segments
+    new THREE.MeshStandardMaterial({ 
+        color: '#4a2f1d', 
+        roughness: 0.95
+    })
+);
+trunk.position.y = TREE.base;
+trunk.castShadow = true;
+
+scene.add(trunk);
