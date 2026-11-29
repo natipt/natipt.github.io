@@ -24,7 +24,7 @@ const camera = new THREE.PerspectiveCamera(
 camera.position.set(6, 3.5, 9);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-constrols.target.set(0, 1.6, 0); // center of the orbiting -- TODO: set to middle of tree
+controls.target.set(0, 1.6, 0); // center of the orbiting -- TODO: set to middle of tree
 
 controls.enableDamping = true;
 controls.minDistance = 4;
