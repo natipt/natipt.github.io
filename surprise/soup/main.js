@@ -31,3 +31,20 @@ controls.minDistance = 4;
 controls.maxDistance = 25;
 controls.maxPolarAngle = Math.PI * 0.48; // never dip below ground
 controls.update();
+
+// -- Loop --
+const timer = new THREE.Timer();
+timer.connect(document);
+const updaters = [];
+
+renderer.setAnimationLoop((timestamp) => {
+    timer.update(timestamp);
+    // i get delta from last frame and always use dt so that 
+    // physics doesnt slow down at different frequencies
+    // the 1/90 is a clamp so physics doesnt explode
+    const dt = Math.min(timer.getDelta(), 1 / 90); 
+    const t = timer.getElapsed();
+    for (const fn of updaters) fn(dt, t);
+    controls.update();
+    renderer.render(scene, camera);
+})
