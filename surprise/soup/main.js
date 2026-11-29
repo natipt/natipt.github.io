@@ -66,8 +66,8 @@ function groundHeight(x,z) {
     const r = Math.hypot(x, z);
 
     // simplex.noise(x * frequency, z * frequency) * amplitude;
-    let h = (simplex.noise(x * 0.2, z * 0.2) * 0.2 
-        + simplex.noise(x * 0.05, z * 0.05) * 0.7) * smoothstep(r, 0.5, 4.5); 
+    let h = (simplex.noise(x * 0.2, z * 0.2) * 0.25 
+        + simplex.noise(x * 0.05, z * 0.05) * 1.0) * smoothstep(r, 0.5, 3.5); 
     // let h = smoothstep(r, 0.5, 6.0);
     return h;
 }
@@ -78,19 +78,27 @@ function CreateGround() {
 
     geo.rotateX(-Math.PI / 2);
 
-    // deform ground to be moundy
+    // deform ground to be moundy and also add white on the highs and blue on the lows
     const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const low = new THREE.Color('#8696b2'), high = new THREE.Color('#ced8e9'), c = new THREE.Color();
     for (let i = 0; i < pos.count; i ++) {
         pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
+        c.lerpColors(low, high, smoothstep(pos.getY(i), -1.0, 0.7));
+        c.toArray(colors, i * 3);
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
 
-    const mat = new THREE.MeshStandardMaterial({
-        color: '#eef3ff', 
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const mat = new THREE.MeshPhysicalMaterial({
+        vertexColors: true,
+        color: '#ffffff', 
         roughness: 0.92, 
         metalness: 0.0,
+        sheen: 1, sheenColor: '#bcd3ff', sheenRoughness: 0.6,
     });
     const ground = new THREE.Mesh(geo, mat);
     ground.receiveShadow = true;
@@ -102,5 +110,6 @@ scene.add(CreateGround());
 
 const tempFill = new THREE.HemisphereLight('#ffffff', '#8899bb', 1.0);
 const tempSun = new THREE.DirectionalLight('#ffffff', 1.5);
+tempSun.castShadow = true;
 tempSun.position.set(5, 10, 4);
 scene.add(tempFill, tempSun);
