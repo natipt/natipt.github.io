@@ -20,7 +20,7 @@ export function makeRamp(colors, steps) {
 
 // shared by every toon material, so changing it here (or at runtime) restyles everything at once
 export const defaultRamp = makeRamp(
-    ['#5b5fb0', '#8e97dc', '#c9d2f7', '#ffffff'], // deep blue-violet -> periwinkle -> pale blue -> white
+    ['#8a87d6', '#b4b9f0', '#e4e7fb', '#ffffff'], // light blue-violet -> periwinkle -> pale blue -> white (darken the first for stronger shadows)
     [0.45, 0.6, 0.78],                            // where each new color starts
 );
 

@@ -160,8 +160,8 @@ function CreateGround() {
 scene.add(CreateGround());
 
 // night lighting: a soft purple/navy fill (kept low so the toon bands stay crisp) and pale moonlight
-const tempFill = new THREE.HemisphereLight('#6c63c9', '#2b2a5e', 0.8);
-const tempSun = new THREE.DirectionalLight('#d6dcff', 2.4);
+const tempFill = new THREE.HemisphereLight('#a99cff', '#4a4890', 1.6); // lavender fill, so shaded sides stay colorful
+const tempSun = new THREE.DirectionalLight('#fff6e8', 3.4);            // warm white moonlight; lit side shows the true colors
 tempSun.castShadow = true;
 tempSun.shadow.intensity = 0.4;
 tempSun.shadow.mapSize.set(2048, 2048); // crisper shadow edges, more "drawn"
