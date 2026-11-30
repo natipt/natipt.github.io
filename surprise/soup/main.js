@@ -6,7 +6,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -61,8 +61,23 @@ window.addEventListener('resize', () => {
 const { smoothstep } = THREE.MathUtils;
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 
-// TODO: add seed maybe
-const simplex = new SimplexNoise();
+// Seeded random numbers (mulberry32): the same seed always gives the same sequence
+function mulberry32(seed) {
+    return function () {
+        seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// Noise seed: soup.html?seed=123 uses that seed, otherwise a random one. 
+const urlSeed = new URLSearchParams(location.search).get('seed');
+const SEED = urlSeed !== null ? Number(urlSeed) : Math.floor(Math.random() * 2 ** 32);
+console.log('noise seed:', SEED);
+// nice seeds so far: 2972432111
+
+const simplex = new SimplexNoise({ random: mulberry32(SEED) });
 
 function groundHeight(x,z) {
     const r = Math.hypot(x, z);
@@ -116,6 +131,7 @@ scene.add(CreateGround());
 const tempFill = new THREE.HemisphereLight('#ffffff', '#8899bb', 1.0);
 const tempSun = new THREE.DirectionalLight('#ffffff', 1.5);
 tempSun.castShadow = true;
+tempSun.shadow.intensity = 0.4;
 tempSun.position.set(5, 10, 4);
 scene.add(tempFill, tempSun);
 
@@ -409,7 +425,7 @@ import { createGift, wrappingPaper } from './gifts.js';
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 const giftSpecs = [
-    { w: 0.55, h: 0.55, d: 0.55, pattern: 'stripes', bg: '#a3122a', fg: '#f3e9d2' },
+    { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#a3122a', fg: '#f3e9d2' },
     { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#1e4d3a', fg: '#f6d37a' },
     { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#2a3f7a', fg: '#e8eefc' },
     { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#f2ece0', fg: '#b3122e' },
@@ -419,10 +435,11 @@ const giftSpecs = [
 
 const gifts = [];
 
-giftSpecs.forEach((spec, i) => {
+for (const [i, spec] of giftSpecs.entries()) {
+    const paper = await wrappingPaper(spec.pattern, spec.bg, spec.fg, maxAniso); // wait for the texture
     const gift = createGift({
         ...spec,
-        paper: wrappingPaper(spec.pattern, spec.bg, spec.fg, maxAniso),
+        paper: paper,
       });
     const a = (i / giftSpecs.length) * Math.PI * 2 + 0.4;
     const r = THREE.MathUtils.randFloat(1.05, 1.6);
@@ -431,5 +448,5 @@ giftSpecs.forEach((spec, i) => {
     gift.rotation.y = Math.random() * Math.PI;
     scene.add(gift);
     gifts.push(gift);
-});
+};
 
