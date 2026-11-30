@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { toonMaterial } from './toon.js';
 
 function loadImage(url) {
     return new Promise((resolve, reject) => {
@@ -144,9 +145,7 @@ export function createGift({ w = 0.5, h = 0.5, d = 0.5, paper, ribbonColor = '#d
     const ribT = rib * 0.35;                                   // how far the ribbon sticks out
   
     // --- Materials ---
-    const clay = (opts) => new THREE.MeshPhysicalMaterial({
-      roughness: 0.85, metalness: 0, sheen: 0.4, sheenRoughness: 0.8, sheenColor: '#ffffff', ...opts,
-    });
+    const clay = (opts) => toonMaterial(opts); // cartoon "marker" shading, see toon.js
     const paperMat = clay({ map: paper });
     const ribbonMat = clay({ color: ribbonColor });
   

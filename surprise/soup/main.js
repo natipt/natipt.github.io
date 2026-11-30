@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { toonMaterial, addOutlines, setOutlineResolution } from './toon.js';
+import { createSky, SKY } from './sky.js';
 
 // -- Renderer --
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -11,10 +13,14 @@ renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
+setOutlineResolution(renderer, 3); // outline width in CSS pixels
 
-// -- Scene & Cam -- 
+// -- Scene & Cam --
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#0b1026');
+scene.background = new THREE.Color(SKY.horizon); // fallback; the sky sphere covers it
+const sky = createSky();
+scene.add(sky);
+scene.fog = new THREE.Fog(SKY.horizon, 18, 45); // far ground fades into the horizon glow
 
 const camera = new THREE.PerspectiveCamera(
     45, // vertical
@@ -37,6 +43,7 @@ controls.update();
 const timer = new THREE.Timer();
 timer.connect(document);
 const updaters = [];
+updaters.push((dt, t) => sky.update(camera, t)); // keep the sky centered on the camera, twinkle stars
 
 renderer.setAnimationLoop((timestamp) => {
     timer.update(timestamp);
@@ -55,6 +62,7 @@ window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight; 
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    setOutlineResolution(renderer); // outlines stay the same pixel width
 })
 
 // -- the ground --
@@ -75,7 +83,7 @@ function mulberry32(seed) {
 const urlSeed = new URLSearchParams(location.search).get('seed');
 const SEED = urlSeed !== null ? Number(urlSeed) : Math.floor(Math.random() * 2 ** 32);
 console.log('noise seed:', SEED);
-// nice seeds so far: 2972432111
+// nice seeds so far: 2972432111, 1647436315
 
 const simplex = new SimplexNoise({ random: mulberry32(SEED) });
 
@@ -89,13 +97,36 @@ function groundHeight(x,z) {
     return h;
 }
 
-const snowMaterial = new THREE.MeshPhysicalMaterial({
+const snowMaterial = toonMaterial({
     vertexColors: true,
-    color: '#ffffff', 
-    roughness: 0.92, 
-    metalness: 0.0,
-    sheen: 1, sheenColor: '#bcd3ff', sheenRoughness: 0.6,
+    color: '#ffffff',
 });
+
+// Ground snow: each vertex stores how high it is (0..1, in its color), and the shader snaps that to
+// a few flat bands per pixel, so band edges follow the hills smoothly instead of zig-zagging along triangles.
+const GROUND = { low: '#8696b2', high: '#ced8e9', bands: 3 };
+const groundMaterial = toonMaterial({ vertexColors: true, color: '#ffffff' });
+{
+    const toonCompile = groundMaterial.onBeforeCompile;
+    const uniforms = {
+        uLow: { value: new THREE.Color(GROUND.low) },
+        uHigh: { value: new THREE.Color(GROUND.high) },
+        uBands: { value: GROUND.bands },
+    };
+    groundMaterial.onBeforeCompile = (shader, renderer) => {
+        toonCompile(shader, renderer); // keep the toon ramp
+        Object.assign(shader.uniforms, uniforms);
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform vec3 uLow, uHigh;\nuniform float uBands;')
+            .replace('#include <color_fragment>', /* glsl */`
+                float x = vColor.r * uBands;              // which band we're in, with a fractional part
+                float aa = fwidth( x );                   // about one pixel, to soften the band edge
+                float band = floor( x ) + smoothstep( 1.0 - aa, 1.0, fract( x ) );
+                diffuseColor.rgb *= mix( uLow, uHigh, clamp( band / ( uBands - 1.0 ), 0.0, 1.0 ) );
+            `);
+    };
+    groundMaterial.customProgramCacheKey = () => 'soupGroundBands';
+}
 
 function CreateGround() {
     const size = 60, segments = 180;
@@ -106,11 +137,11 @@ function CreateGround() {
     // deform ground to be moundy and also add white on the highs and blue on the lows
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const low = new THREE.Color('#8696b2'), high = new THREE.Color('#ced8e9'), c = new THREE.Color();
     for (let i = 0; i < pos.count; i ++) {
         pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
-        c.lerpColors(low, high, smoothstep(pos.getY(i), -1.0, 0.7));
-        c.toArray(colors, i * 3);
+        // how high this spot is, 0 (valleys) .. 1 (hilltops); groundMaterial turns it into stepped colors
+        const t = smoothstep(pos.getY(i), -1.0, 0.7);
+        colors[i * 3] = colors[i * 3 + 1] = colors[i * 3 + 2] = t;
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
@@ -120,7 +151,7 @@ function CreateGround() {
 
     // TODO: ADD GLITTER !!
     // TODO: maybe even add sled tracks??
-    const ground = new THREE.Mesh(geo, snowMaterial);
+    const ground = new THREE.Mesh(geo, groundMaterial);
     ground.receiveShadow = true;
     ground.name = 'ground';
     return ground;
@@ -128,10 +159,12 @@ function CreateGround() {
 
 scene.add(CreateGround());
 
-const tempFill = new THREE.HemisphereLight('#ffffff', '#8899bb', 1.0);
-const tempSun = new THREE.DirectionalLight('#ffffff', 1.5);
+// night lighting: a soft purple/navy fill (kept low so the toon bands stay crisp) and pale moonlight
+const tempFill = new THREE.HemisphereLight('#6c63c9', '#2b2a5e', 0.8);
+const tempSun = new THREE.DirectionalLight('#d6dcff', 2.4);
 tempSun.castShadow = true;
 tempSun.shadow.intensity = 0.4;
+tempSun.shadow.mapSize.set(2048, 2048); // crisper shadow edges, more "drawn"
 tempSun.position.set(5, 10, 4);
 scene.add(tempFill, tempSun);
 
@@ -182,19 +215,14 @@ TREE.top = TREE.foliageBottom + Math.max(...TREE.tiers.map(t => t.bottom + t.hei
 // trunk
 const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.2, 0.4, TREE.trunkHeight, 14), // radius top, radius bot, height, radial segments
-    new THREE.MeshStandardMaterial({
-        color: '#4a2f1d',
-        roughness: 0.95
-    })
+    toonMaterial({ color: '#4a2f1d' })
 );
 trunk.position.y = groundY - TREE.trunkSink + TREE.trunkHeight / 2; // CylinderGeometry is centered
 trunk.castShadow = true;
 scene.add(trunk);
+addOutlines(trunk, '#2a160c');
 
-const foliageMaterial = new THREE.MeshStandardMaterial({
-    color: '#1d5236', 
-    roughness: 0.85,
-});
+const foliageMaterial = toonMaterial({ color: '#2f9e7e' }); // bright teal-green (was #1d5236)
 
 // 2D outline of one tier (x = distance from trunk, y = height), spun around the trunk by LatheGeometry.
 // It's a closed loop around a thick "skirt": top surface (tip -> rim), rounded rim, underside (rim -> tip).
@@ -417,6 +445,7 @@ const foliage = new THREE.Group();
 foliage.name = 'foliage';
 TREE.tiers.forEach((tier, i) => foliage.add(createFoliageTier(tier, i * 1.7)));
 scene.add(foliage);
+addOutlines(foliage, mesh => mesh.material === snowMaterial ? '#27306b' : '#0e3b33'); // snow: dark blue, tiers: deep teal
 
 
 // -- Gifts --
@@ -425,12 +454,12 @@ import { createGift, wrappingPaper } from './gifts.js';
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 const giftSpecs = [
-    { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#a3122a', fg: '#f3e9d2' },
-    { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#1e4d3a', fg: '#f6d37a' },
-    { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#2a3f7a', fg: '#e8eefc' },
-    { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#f2ece0', fg: '#b3122e' },
-    { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#d4a73a', fg: '#7a1f4d' },
-    { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#7a1f4d', fg: '#ffd9e6' },
+    { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#e8394f', fg: '#f3e9d2' }, // cherry red   (was #a3122a)
+    { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a' }, // mint         (was #1e4d3a)
+    { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc' }, // sky blue     (was #2a3f7a)
+    { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e' }, // bright cream (was #f2ece0)
+    { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d' }, // butter yellow (was #d4a73a)
+    { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6' }, // raspberry    (was #7a1f4d)
 ];
 
 const gifts = [];
@@ -447,6 +476,7 @@ for (const [i, spec] of giftSpecs.entries()) {
     gift.position.set(x, groundHeight(x, z) - 0.02, z); // sink slightly into the snow
     gift.rotation.y = Math.random() * Math.PI;
     scene.add(gift);
+    addOutlines(gift, new THREE.Color(spec.bg).multiplyScalar(0.3)); // a dark version of the paper color
     gifts.push(gift);
 };
 
