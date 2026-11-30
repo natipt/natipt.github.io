@@ -76,51 +76,123 @@ export async function wrappingPaper(pattern, bg, fg, maxAniso = 1) {
     return tex;
 }
 
+// -- Build boxes --
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// A rounded box with a gentle lumpy wobble, like it was shaped by hand
+function clayBox(w, h, d, radius, seed = 0, lump = 0.006) {
+  const geo = new RoundedBoxGeometry(w, h, d, 4, radius); // width, height, depth, segments, radius
+  const pos = geo.attributes.position, nrm = geo.attributes.normal;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const n = Math.sin(x * 9 + seed) * Math.sin(y * 7 + seed * 2) * Math.sin(z * 8 + seed * 3);
+    pos.setXYZ(i, x + nrm.getX(i) * n * lump, y + nrm.getY(i) * n * lump, z + nrm.getZ(i) * n * lump);
+  }
+  return geo;
+}
+
+function roundedRect(w, d, r) {
+  const s = new THREE.Shape(), x = -w / 2, y = -d / 2;
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y);     s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+  s.lineTo(x + r, y + d);     s.quadraticCurveTo(x, y + d, x, y + d - r);
+  s.lineTo(x, y + r);         s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+// Open-top box: outer size w × d, height h, wall thickness t, corner radius r.
+// Occupies y = 0..h with the opening at the top.
+function clayTray(w, d, h, t, r) {
+  const b = t * 0.3; // bevel: how puffy the edges are (must stay well under half the wall thickness)
+  const ext = (shape, depth) => {
+    const g = new THREE.ExtrudeGeometry(shape, {
+      depth, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 4, curveSegments: 10,
+    });
+    g.rotateX(-Math.PI / 2); // extrude upward (+Y) instead of toward the camera (+Z)
+    g.translate(0, b, 0);    // the bevel adds b below the shape, so lift it back to y = 0
+    return g;
+  };
+
+  // Walls: outer rounded rect with an inner one cut out. The bevel grows the outline by b, so shrink it first.
+  const ring = roundedRect(w - 2 * b, d - 2 * b, r);
+  ring.holes.push(roundedRect(w - 2 * t + 2 * b, d - 2 * t + 2 * b, Math.max(r - t, 0.005)));
+  const walls = ext(ring, h - 2 * b);
+
+  // Floor: a solid slab the thickness of the walls
+  const floor = ext(roundedRect(w - 2 * b, d - 2 * b, r), t - 2 * b);
+
+  return mergeGeometries([walls, floor]);
+}
+
+
 // w is the size along X, left to right.
 // h is the size along Y, bottom to top.
 // d is the size along Z, front to back.
-export function createGift({ w = 0.5, h = 0.5, d = 0.5, paper, ribbonColor = '#d8b15a' }) {
+export function createGift({ w = 0.5, h = 0.5, d = 0.5, paper, ribbonColor = '#d8b15a', seed = Math.random() * 10 }) {
     const gift = new THREE.Group();
-    const lidH = h * 0.18, bodyH = h - lidH, rib = Math.min(w, d) * 0.14;
-
-    const paperMat = new THREE.MeshStandardMaterial({ map: paper, roughness: 0.55 });
-    const ribbonMat = new THREE.MeshPhysicalMaterial({
-        color: ribbonColor, roughness: 0.35, sheen: 1, sheenColor: '#ffffff', // satin
+  
+    // --- Sizes ---
+    const t = Math.min(w, d) * 0.07;                           // wall thickness
+    const gap = t * 0.15;                                      // clearance between lid and body
+    const r = Math.min(w, d) * 0.12;                           // corner radius
+    const lidW = w + 2 * (t + gap), lidD = d + 2 * (t + gap);  // lid fits around the body
+    const lidH = h * 0.28;                                     // skirt + top plate
+    const bodyH = h - lidH + t;                                // lid ceiling rests on the body rim
+    const rib = Math.min(w, d) * 0.2;                          // ribbon width
+    const ribT = rib * 0.35;                                   // how far the ribbon sticks out
+  
+    // --- Materials ---
+    const clay = (opts) => new THREE.MeshPhysicalMaterial({
+      roughness: 0.85, metalness: 0, sheen: 0.4, sheenRoughness: 0.8, sheenColor: '#ffffff', ...opts,
     });
-
-    // Body: the geometry's origin is its center, so lift it by half its height
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, d), paperMat);
-    body.position.y = bodyH / 2;
-    body.add(
-        new THREE.Mesh(new THREE.BoxGeometry(w * 1.01, bodyH * 1.01, rib), ribbonMat),
-        new THREE.Mesh(new THREE.BoxGeometry(rib, bodyH * 1.01, d * 1.01), ribbonMat)
-    );
-
-    // Hinge at the top-back edge of the body
-    const hinge = new THREE.Group();
-    hinge.position.set(0, bodyH, -d / 2);
-
-    // Lid, offset so its back edge sits on the hinge
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(w * 1.05, lidH, d * 1.05), paperMat);
-    lid.position.set(0, lidH / 2, d / 2);
-    lid.add(
-        new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, lidH * 1.02, rib), ribbonMat),
-        new THREE.Mesh(new THREE.BoxGeometry(rib, lidH * 1.02, d * 1.06), ribbonMat)
-    );
-
-    // Bow: two squashed tori, mirrored
-    const loopGeo = new THREE.TorusGeometry(rib * 1.1, rib * 0.28, 8, 24);
+    const paperMat = clay({ map: paper });
+    const ribbonMat = clay({ color: ribbonColor });
+  
+    // --- Body: open tray, sitting on y = 0 (no position offset needed) ---
+    const body = new THREE.Mesh(clayTray(w, d, bodyH, t, r), paperMat);
+    const bodyRibX = new THREE.Mesh(clayBox(w + ribT, bodyH, rib, rib * 0.3, seed + 1), ribbonMat);
+    const bodyRibZ = new THREE.Mesh(clayBox(rib, bodyH, d + ribT, rib * 0.3, seed + 2), ribbonMat);
+    bodyRibX.position.y = bodyRibZ.position.y = bodyH / 2;     // clayBox is centered, so lift it
+    body.add(bodyRibX, bodyRibZ);
+  
+    // --- Lid: flipped tray, spans y = 0..lidH and z = 0..lidD in its own space ---
+    const lidGeo = clayTray(lidW, lidD, lidH, t, r + t);
+    lidGeo.rotateX(Math.PI);
+    lidGeo.translate(0, lidH, lidD / 2);
+    const lid = new THREE.Mesh(lidGeo, paperMat);
+  
+    const lidRibX = new THREE.Mesh(clayBox(lidW + ribT, lidH + ribT * 0.5, rib, rib * 0.3, seed + 4), ribbonMat);
+    const lidRibZ = new THREE.Mesh(clayBox(rib, lidH + ribT * 0.5, lidD + ribT, rib * 0.3, seed + 5), ribbonMat);
+    lidRibX.position.set(0, lidH / 2, lidD / 2);               // centered on the lid
+    lidRibZ.position.set(0, lidH / 2, lidD / 2);
+    lid.add(lidRibX, lidRibZ);
+  
+    // Bow on top of the lid
+    const loopGeo = new THREE.TorusGeometry(rib * 0.9, rib * 0.42, 14, 28);
     for (const side of [-1, 1]) {
-        const loop = new THREE.Mesh(loopGeo, ribbonMat);
-        loop.position.set(side * rib * 1.0, lidH / 2 + rib * 0.6, 0);
-        loop.rotation.set(0, Math.PI / 2, side * 0.5);
-        loop.scale.set(1, 0.6, 1);
-        lid.add(loop);
+      const loop = new THREE.Mesh(loopGeo, ribbonMat);
+      loop.position.set(side * rib * 0.9, lidH + rib * 0.55, lidD / 2);
+      loop.rotation.set(0, Math.PI / 2, side * 0.45);
+      loop.scale.set(1, 0.75, 1.1);
+      lid.add(loop);
     }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(rib * 0.45, 20, 14), ribbonMat);
+    knot.position.set(0, lidH + rib * 0.3, lidD / 2);
+    knot.scale.set(1, 0.8, 1);
+    lid.add(knot);
+  
+    // --- Hinge at the lid's bottom-back edge ---
+    const hinge = new THREE.Group();
+    hinge.position.set(0, bodyH - (lidH - t), -lidD / 2);
     hinge.add(lid);
+  
     gift.add(body, hinge);
-
-    gift.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
-    gift.userData = { isGift: true, open: false, openAmount: 0, hinge, hover: 0 };
+    gift.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    gift.userData = {
+      isGift: true, open: false, openAmount: 0, hover: 0,
+      hinge, hingeY: hinge.position.y, paperMat, baseY: 0,
+    };
     return gift;
 }
