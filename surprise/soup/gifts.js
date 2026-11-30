@@ -192,6 +192,8 @@ export function createGift({ w = 0.5, h = 0.5, d = 0.5, paper, ribbonColor = '#d
     gift.userData = {
       isGift: true, open: false, openAmount: 0, hover: 0,
       hinge, hingeY: hinge.position.y, paperMat, baseY: 0,
+      shakeTime: 0,
     };
     return gift;
 }
+

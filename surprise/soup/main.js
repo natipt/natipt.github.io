@@ -39,6 +39,9 @@ controls.maxDistance = 25;
 controls.maxPolarAngle = Math.PI * 0.53; // never dip below ground
 controls.update();
 
+window.camera = camera;     // TEMP: for console tweaking
+window.controls = controls;
+
 // -- Loop --
 const timer = new THREE.Timer();
 timer.connect(document);
@@ -83,7 +86,8 @@ function mulberry32(seed) {
 const urlSeed = new URLSearchParams(location.search).get('seed');
 const SEED = urlSeed !== null ? Number(urlSeed) : Math.floor(Math.random() * 2 ** 32);
 console.log('noise seed:', SEED);
-// nice seeds so far: 2972432111, 1647436315, 3958821438 !!, 2388865340, 306242874 !!, 3677717142
+// nice seeds so far: 2972432111, 1647436315, 3958821438 !!, 2388865340, 306242874 !!, 3677717142, 3682314582 !!
+// 443706207 is nice for the opening gift angle
 
 const simplex = new SimplexNoise({ random: mulberry32(SEED) });
 
@@ -474,7 +478,7 @@ for (const [i, spec] of giftSpecs.entries()) {
     const a = (i / giftSpecs.length) * Math.PI * 2 + 0.4;
     const r = THREE.MathUtils.randFloat(1.05, 1.6);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    gift.position.set(x, groundHeight(x, z) - 0.02, z); // sink slightly into the snow
+    gift.position.set(x, groundHeight(x, z), z); // sink slightly into the snow
     gift.rotation.y = Math.random() * Math.PI;
     scene.add(gift);
     addOutlines(gift, new THREE.Color(spec.bg).multiplyScalar(0.1)); // darken the paper color for the outline
@@ -482,3 +486,62 @@ for (const [i, spec] of giftSpecs.entries()) {
     gifts.push(gift);
 };
 
+// -- Gift cliking logic---
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2(); // normalized device coordinates: x, y in [-1, 1], y up
+let hovered = null;
+
+function pickGift(event) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x =  ((event.clientX - rect.left) / rect.width)  * 2 - 1;
+  pointer.y = -((event.clientY - rect.top)  / rect.height) * 2 + 1; // DOM y points down; NDC y up
+  raycaster.setFromCamera(pointer, camera);
+
+  const hits = raycaster.intersectObjects(gifts, true); // true = test descendants too
+  if (!hits.length) return null;
+  let o = hits[0].object; // hits are sorted nearest first
+  while (o && !o.userData.isGift) o = o.parent; // climb from ribbon/lid/bow up to the gift Group
+  return o;
+}
+
+const SHAKE = {duration: 0.5, height: 0.25, wiggles: 4, tilt: 0.12}
+function shakeGift(gift) {
+    const u = gift.userData;
+    if (u.shakeTime > 0) return; // already shaking
+    u.shakeTime = SHAKE.duration;
+    u.restY ??= gift.position.y; 
+}
+
+updaters.push((dt) => {
+    for (const gift of gifts) {
+        const u = gift.userData;
+        if (!(u.shakeTime > 0)) continue;
+        
+        u.shakeTime = Math.max(u.shakeTime - dt, 0);
+        const p = 1 - u.shakeTime / SHAKE.duration; // progress 0-> 1
+
+        const arc = Math.sin(Math.PI * p);
+        const wiggle = Math.sin(p * Math.PI * 2 * SHAKE.wiggles);
+
+        gift.position.y = u.restY + arc * SHAKE.height;
+        gift.rotation.z = wiggle * arc * SHAKE.tilt * 0.3;
+        gift.rotation.x = wiggle* arc * SHAKE.tilt;
+    };
+});
+
+const canvas = renderer.domElement;
+let downX = 0, downY = 0;
+
+let previous = null;
+canvas.addEventListener('pointermove', (e) => {
+  hovered = pickGift(e);
+  canvas.style.cursor = hovered ? 'pointer' : '';
+  if (hovered && !(hovered === previous)) shakeGift(hovered);
+  previous = hovered;
+});
+canvas.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; });
+canvas.addEventListener('pointerup', (e) => {
+  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return; // it was a drag not a click
+  const gift = pickGift(e);
+  if (gift) toggleGift(gift);
+});
