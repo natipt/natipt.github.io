@@ -529,11 +529,119 @@ updaters.push((dt) => {
     };
 });
 
+// -- Gift focus: click a gift -> camera swings over, gift flies up to the screen spinning --
+const FOCUS = {
+  camera: new THREE.Vector3(10.3, 2.49, 5.39), // where the camera goes
+  target: new THREE.Vector3(-5, 1.6, 3),       // where it looks
+  duration: 1.2,  // seconds for the swing in (and back out)
+  distance: 2.2,  // how far in front of the camera the gift floats (smaller = bigger on screen)
+  screenX: -0.4,  // desktop: -1 = left edge, 0 = center, 1 = right edge. Phones (tall screens) always center.
+  turns: 2,       // full spins during the flight
+  idleSpin: 0.6,  // radians per second while it floats
+};
+
+let focus = null; // the gift being looked at, plus everything needed to put it back
+const lerp = THREE.MathUtils.lerp;
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2; // easeInOutCubic: slow, fast, slow
+
+const _s0 = new THREE.Spherical(), _s1 = new THREE.Spherical(), _v = new THREE.Vector3();
+
+// Move the camera between two views, swinging around the target instead of cutting straight across.
+function swingCamera(fromCam, fromTarget, toCam, toTarget, e) {
+  controls.target.lerpVectors(fromTarget, toTarget, e);
+  _s0.setFromVector3(_v.subVectors(fromCam, fromTarget)); // start: distance + angles around the target
+  _s1.setFromVector3(_v.subVectors(toCam, toTarget));     // end
+  let dTheta = _s1.theta - _s0.theta;
+  dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta)); // go the short way around
+  _s0.set(lerp(_s0.radius, _s1.radius, e), lerp(_s0.phi, _s1.phi, e), _s0.theta + dTheta * e);
+  camera.position.copy(controls.target).add(_v.setFromSpherical(_s0));
+  camera.lookAt(controls.target);
+  camera.updateMatrixWorld(); // so holdPoint below uses this frame's camera, not last frame's
+}
+
+// The world-space point where the gift should float: `distance` in front of the camera, shifted left on desktop.
+function holdPoint(out) {
+  const d = FOCUS.distance;
+  const halfWidth = d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect; // half the screen width, at that depth
+  const x = camera.aspect < 1 ? 0 : FOCUS.screenX * halfWidth;
+  return camera.localToWorld(out.set(x, 0, -d)); // camera space: -z is straight ahead
+}
+
+function focusGift(gift) {
+  if (focus) return;
+  const u = gift.userData;
+  u.shakeTime = 0; gift.rotation.x = gift.rotation.z = 0;  // cancel a bounce in progress
+  if (u.restY !== undefined) gift.position.y = u.restY;
+
+  const view = { cam: camera.position.clone(), target: controls.target.clone() };
+  focus = {
+    gift, phase: 'in', t: 0,
+    home: view,                         // camera view to return to
+    from: view,                         // where the current animation starts
+    giftHome: { pos: gift.position.clone(), rotY: gift.rotation.y },
+    giftFrom: gift.position.clone(),
+    // the gift's origin is its bottom; lift by half its height so its middle sits on the hold point
+    lift: new THREE.Box3().setFromObject(gift).getCenter(new THREE.Vector3()).y - gift.position.y,
+  };
+  controls.enabled = false;             // no orbiting while looking at a gift
+  closeButton.hidden = false;
+}
+
+function unfocusGift() {
+  if (!focus || focus.phase === 'out') return;
+  const f = focus, home = f.giftHome.rotY;
+  f.phase = 'out'; f.t = 0;
+  f.from = { cam: camera.position.clone(), target: controls.target.clone() }; // start from wherever we are now
+  f.giftFrom = f.gift.position.clone();
+  f.rotFrom = f.gift.rotation.y;
+  // its original angle, but the copy of it nearest where it is now (so it doesn't unwind 10 spins), minus `turns` spins back
+  f.rotTo = home + (Math.round((f.rotFrom - home) / (Math.PI * 2)) - FOCUS.turns) * Math.PI * 2;
+  closeButton.hidden = true;
+}
+
+const _hold = new THREE.Vector3();
+updaters.push((dt) => {
+  if (!focus) return;
+  const f = focus, g = f.gift;
+  f.t = Math.min(f.t + dt / FOCUS.duration, 1);
+  const e = ease(f.t);
+
+  if (f.phase === 'in') {
+    swingCamera(f.from.cam, f.from.target, FOCUS.camera, FOCUS.target, e);
+    holdPoint(_hold).y -= f.lift;
+    g.position.lerpVectors(f.giftFrom, _hold, e);
+    g.rotation.y = f.giftHome.rotY + e * Math.PI * 2 * FOCUS.turns; // spins as it flies
+    if (f.t === 1) f.phase = 'held';
+
+  } else if (f.phase === 'held') {
+    holdPoint(_hold).y -= f.lift;     // stay put (also follows a window resize or phone rotation)
+    g.position.copy(_hold);
+    g.rotation.y += FOCUS.idleSpin * dt;
+
+  } else { // 'out'
+    swingCamera(f.from.cam, f.from.target, f.home.cam, f.home.target, e);
+    g.position.lerpVectors(f.giftFrom, f.giftHome.pos, e);
+    g.rotation.y = lerp(f.rotFrom, f.rotTo, e);
+    if (f.t === 1) { focus = null; controls.enabled = true; } // back home: hand control back
+  }
+});
+
+// X button (top right) to put the gift back; Esc does the same
+const closeButton = document.createElement('button');
+closeButton.className = 'close-gift';
+closeButton.textContent = '✕';
+closeButton.setAttribute('aria-label', 'Put the gift back');
+closeButton.hidden = true;
+closeButton.addEventListener('click', unfocusGift);
+document.body.appendChild(closeButton);
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') unfocusGift(); });
+
 const canvas = renderer.domElement;
 let downX = 0, downY = 0;
 
 let previous = null;
 canvas.addEventListener('pointermove', (e) => {
+  if (focus) { hovered = previous = null; canvas.style.cursor = ''; return; } // no hover bounce while a gift is out
   hovered = pickGift(e);
   canvas.style.cursor = hovered ? 'pointer' : '';
   if (hovered && !(hovered === previous)) shakeGift(hovered);
@@ -543,5 +651,5 @@ canvas.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.cli
 canvas.addEventListener('pointerup', (e) => {
   if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return; // it was a drag not a click
   const gift = pickGift(e);
-  if (gift) toggleGift(gift);
+  if (gift && !focus) focusGift(gift);
 });
