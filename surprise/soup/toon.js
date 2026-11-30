@@ -11,25 +11,38 @@ import * as THREE from 'three';
 // Below steps.x -> colors[0], then colors[1], colors[2], and above steps.z -> colors[3].
 // The final color is (step color) x (light color) x (material color).
 
-export function makeRamp(colors, steps) {
+// shadowLevel: inside a cast shadow, c is capped at this value, so a shadowed spot gets the band
+// a surface facing that far from the light would get (0.5 -> colors[1] with the steps below).
+export function makeRamp(colors, steps, shadowLevel = 0.5) {
     return {
         uRamp: { value: colors.map(c => new THREE.Color(c)) },
         uSteps: { value: new THREE.Vector3(...steps) },
+        uShadowLevel: { value: shadowLevel },
     };
 }
 
-// shared by every toon material, so changing it here (or at runtime) restyles everything at once
+// shadow ramp shared by every toon material
 export const defaultRamp = makeRamp(
-    ['#8a87d6', '#b4b9f0', '#e4e7fb', '#ffffff'], // light blue-violet -> periwinkle -> pale blue -> white (darken the first for stronger shadows)
-    [0.45, 0.6, 0.78],                            // where each new color starts
+    ['#0f75a8', '#1db1c0', '#7ddced', '#edfffc'], // color bands
+    [0.45, 0.6, 0.84],                            // where each new color starts
+    0.5,                                          // where cast shadows land
 );
 
 const rampShader = /* glsl */`
 uniform vec3 uRamp[ 4 ];
 uniform vec3 uSteps;
+uniform float uShadowLevel;
+float toonShadow = 1.0; // cast shadow for the light being processed: 1 = lit, 0 = blocked (set in toonLightsBegin)
 vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
     float c = dot( normal, lightDirection ) * 0.5 + 0.5;
-    float aa = fwidth( c ); // soften each step edge by about a pixel so it isn't jagged
+
+    // cast shadow: snap to in/out at 0.5 (with a ~1px soft edge), then cap c so a shadowed spot
+    // is treated like a surface turned away from the light, and drops into a ramp band
+    float sa = max( fwidth( toonShadow ), 1e-4 );
+    float lit = smoothstep( 0.5 - sa, 0.5 + sa, toonShadow );
+    c = min( c, mix( uShadowLevel, 1.0, lit ) );
+
+    float aa = max( fwidth( c ), 1e-4 ); // soften each step edge by about a pixel (never 0: smoothstep needs edge0 < edge1)
     vec3 col = uRamp[ 0 ];
     col = mix( col, uRamp[ 1 ], smoothstep( uSteps.x - aa, uSteps.x + aa, c ) );
     col = mix( col, uRamp[ 2 ], smoothstep( uSteps.y - aa, uSteps.y + aa, c ) );
@@ -38,13 +51,29 @@ vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
 }
 `;
 
+// three.js normally does `directLight.color *= getShadow(...)` for each directional light: a plain,
+// soft darkening that the ramp never sees. We copy its lighting chunk and change that line to store the
+// raw shadow (intensity forced to 1.0) in toonShadow instead, so getGradientIrradiance can step it.
+// (So for toon materials, light.shadow.intensity is ignored; use the ramp's shadowLevel instead.)
+const SHADOW_LINE = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity,';
+const LIGHT_INFO = 'getDirectionalLightInfo( directionalLight, directLight );';
+const toonLightsBegin = THREE.ShaderChunk.lights_fragment_begin
+    .replace(LIGHT_INFO, LIGHT_INFO + '\n\t\ttoonShadow = 1.0; // reset per light (lights without shadows stay lit)')
+    .replace(SHADOW_LINE, 'toonShadow = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, 1.0,');
+if (!toonLightsBegin.includes('toonShadow = (')) {
+    console.warn('toon.js: three.js shadow code changed, toon cast shadows are off (falling back to soft shadows)');
+}
+
 // Use like a MeshToonMaterial: toonMaterial({ color: '#2f8f7a' }), toonMaterial({ map: tex }), ...
 export function toonMaterial(opts = {}, ramp = defaultRamp) {
     const mat = new THREE.MeshToonMaterial(opts);
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uRamp = ramp.uRamp;   // same objects, so edits to the ramp show up live
         shader.uniforms.uSteps = ramp.uSteps;
-        shader.fragmentShader = shader.fragmentShader.replace('#include <gradientmap_pars_fragment>', rampShader);
+        shader.uniforms.uShadowLevel = ramp.uShadowLevel;
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <gradientmap_pars_fragment>', rampShader)
+            .replace('#include <lights_fragment_begin>', toonLightsBegin);
     };
     mat.customProgramCacheKey = () => 'soupToonRamp';
     return mat;
@@ -58,7 +87,7 @@ export function toonMaterial(opts = {}, ramp = defaultRamp) {
 // a drawn outline at any zoom, and it moves/rotates with the mesh because it's a child.
 
 const outlineShared = {
-    uWidth: { value: 3.0 },                     // CSS pixels (scaled by the pixel ratio in setOutlineResolution)
+    uWidth: { value: 4.0 },                     // CSS pixels (scaled by the pixel ratio in setOutlineResolution)
     uResolution: { value: new THREE.Vector2(1, 1) },
 };
 let outlineWidthCss = 3.0;
@@ -132,3 +161,7 @@ export function addOutlines(root, color) {
         mesh.add(outline);
     }
 }
+
+
+window.ramp = defaultRamp; // for live tweaking in the console, e.g. ramp.uRamp.value[0].set('#0a5f8c')
+

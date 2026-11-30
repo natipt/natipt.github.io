@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { toonMaterial, addOutlines, setOutlineResolution } from './toon.js';
+import { toonMaterial, makeRamp, addOutlines, setOutlineResolution } from './toon.js';
 import { createSky, SKY } from './sky.js';
 
 // -- Renderer --
@@ -36,7 +36,7 @@ controls.target.set(0, 1.6, 0); // center of the orbiting -- TODO: set to middle
 controls.enableDamping = true;
 controls.minDistance = 4;
 controls.maxDistance = 25;
-// controls.maxPolarAngle = Math.PI * 0.48; // never dip below ground
+controls.maxPolarAngle = Math.PI * 0.53; // never dip below ground
 controls.update();
 
 // -- Loop --
@@ -83,7 +83,7 @@ function mulberry32(seed) {
 const urlSeed = new URLSearchParams(location.search).get('seed');
 const SEED = urlSeed !== null ? Number(urlSeed) : Math.floor(Math.random() * 2 ** 32);
 console.log('noise seed:', SEED);
-// nice seeds so far: 2972432111, 1647436315
+// nice seeds so far: 2972432111, 1647436315, 3958821438 !!, 2388865340, 306242874 !!, 3677717142
 
 const simplex = new SimplexNoise({ random: mulberry32(SEED) });
 
@@ -104,7 +104,7 @@ const snowMaterial = toonMaterial({
 
 // Ground snow: each vertex stores how high it is (0..1, in its color), and the shader snaps that to
 // a few flat bands per pixel, so band edges follow the hills smoothly instead of zig-zagging along triangles.
-const GROUND = { low: '#8696b2', high: '#ced8e9', bands: 3 };
+const GROUND = { low: '#0f75a8', high: '#ffffff', bands: 4 }; 
 const groundMaterial = toonMaterial({ vertexColors: true, color: '#ffffff' });
 {
     const toonCompile = groundMaterial.onBeforeCompile;
@@ -154,6 +154,7 @@ function CreateGround() {
     const ground = new THREE.Mesh(geo, groundMaterial);
     ground.receiveShadow = true;
     ground.name = 'ground';
+    addOutlines(ground, '#2b3a65');
     return ground;
 }
 
@@ -222,7 +223,7 @@ trunk.castShadow = true;
 scene.add(trunk);
 addOutlines(trunk, '#2a160c');
 
-const foliageMaterial = toonMaterial({ color: '#2f9e7e' }); // bright teal-green (was #1d5236)
+const foliageMaterial = toonMaterial({ color: '#26a377' }); 
 
 // 2D outline of one tier (x = distance from trunk, y = height), spun around the trunk by LatheGeometry.
 // It's a closed loop around a thick "skirt": top surface (tip -> rim), rounded rim, underside (rim -> tip).
@@ -380,7 +381,7 @@ function createSnowCap(surfaceAt, inset, seed) {
 
     const snow = new THREE.Mesh(geo, snowMaterial);
     snow.castShadow = true;
-    snow.receiveShadow = true;
+    snow.receiveShadow = false; // keep the snow clean; it still gets toon shading and still casts shadows
     return snow;
 }
 
@@ -476,7 +477,8 @@ for (const [i, spec] of giftSpecs.entries()) {
     gift.position.set(x, groundHeight(x, z) - 0.02, z); // sink slightly into the snow
     gift.rotation.y = Math.random() * Math.PI;
     scene.add(gift);
-    addOutlines(gift, new THREE.Color(spec.bg).multiplyScalar(0.3)); // a dark version of the paper color
+    addOutlines(gift, new THREE.Color(spec.bg).multiplyScalar(0.1)); // darken the paper color for the outline
+    // addOutlines(gift, '#0e313b');
     gifts.push(gift);
 };
 
