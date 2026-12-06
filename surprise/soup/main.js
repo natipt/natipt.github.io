@@ -584,7 +584,7 @@ function focusGift(gift) {
     lift: new THREE.Box3().setFromObject(gift).getCenter(new THREE.Vector3()).y - gift.position.y,
   };
   controls.enabled = false;             // no orbiting while looking at a gift
-  closeButton.hidden = false;
+  buttonRow.hidden = false;
 }
 
 function unfocusGift() {
@@ -596,40 +596,109 @@ function unfocusGift() {
   f.rotFrom = f.gift.rotation.y;
   // its original angle, but the copy of it nearest where it is now (so it doesn't unwind 10 spins), minus `turns` spins back
   f.rotTo = home + (Math.round((f.rotFrom - home) / (Math.PI * 2)) - FOCUS.turns) * Math.PI * 2;
-  closeButton.hidden = true;
+  buttonRow.hidden = true;
 }
 
 function openGift() {
-    if (!focus || focus.phase === 'out') return;
-    const f = focus;
-    // TODO: finish this
+    if (!focus || focus.phase !== 'held') return;
+    
+    focus.phase = 'opening';
+    focus.t = 0;
+
+    buttonRow.hidden = true;
+}
+
+import confetti from "https://esm.sh/canvas-confetti@1";
+function burstConfetti(origin) {
+    for (const angle of [0, 90, 180, 270]) {
+        confetti({
+            origin,
+            angle,
+            particleCount: 40,
+            spread: 35,
+            startVelocity: 40,
+            gravity: 0.5,
+            ticks: 120,
+            shapes: ['star', 'square'],
+            colors: [
+                '#ffc94a',
+                '#fff6e6',
+                '#e8394f',
+                '#3fb38a',
+                '#4f7fe0'
+            ]
+        });
+    }
+}
+
+function revealGift(f) {
+    const g = f.gift;
+
+    // Capture explosion location before moving the gift
+    const explosionPos = g.position.clone();
+    explosionPos.y += f.lift; // gift center rather than bottom
+
+    explosionPos.project(camera); // world space position to normalized device coordinates
+
+    const origin = {
+        x: (explosionPos.x + 1) / 2,
+        y: (1 - explosionPos.y) / 2
+    };
+
+    burstConfetti(origin);
+
+    g.position.copy(f.giftHome.pos);
+    g.rotation.y = f.giftHome.rotY;
+
+    f.phase = 'revealed';
 }
 
 const _hold = new THREE.Vector3();
 updaters.push((dt) => {
-  if (!focus) return;
-  const f = focus, g = f.gift;
-  f.t = Math.min(f.t + dt / FOCUS.duration, 1);
-  const e = ease(f.t);
+    if (!focus) return;
+    const f = focus, g = f.gift;
+    f.t = Math.min(f.t + dt / FOCUS.duration, 1);
+    const e = ease(f.t);
 
-  if (f.phase === 'in') {
-    swingCamera(f.from.cam, f.from.target, FOCUS.camera, FOCUS.target, e);
-    holdPoint(_hold).y -= f.lift;
-    g.position.lerpVectors(f.giftFrom, _hold, e);
-    g.rotation.y = f.giftHome.rotY + e * Math.PI * 2 * FOCUS.turns; // spins as it flies
-    if (f.t === 1) f.phase = 'held';
+    if (f.phase === 'in') {
+        swingCamera(f.from.cam, f.from.target, FOCUS.camera, FOCUS.target, e);
+        holdPoint(_hold).y -= f.lift;
+        g.position.lerpVectors(f.giftFrom, _hold, e);
+        g.rotation.y = f.giftHome.rotY + e * Math.PI * 2 * FOCUS.turns; // spins as it flies
+        if (f.t === 1) f.phase = 'held';
 
-  } else if (f.phase === 'held') {
-    holdPoint(_hold).y -= f.lift;     // stay put (also follows a window resize or phone rotation)
-    g.position.copy(_hold);
-    g.rotation.y += FOCUS.idleSpin * dt;
+    } else if (f.phase === 'held') {
+        holdPoint(_hold).y -= f.lift;     // stay put (also follows a window resize or phone rotation)
+        g.position.copy(_hold);
+        g.rotation.y += FOCUS.idleSpin * dt;
 
-  } else { // 'out'
-    swingCamera(f.from.cam, f.from.target, f.home.cam, f.home.target, e);
-    g.position.lerpVectors(f.giftFrom, f.giftHome.pos, e);
-    g.rotation.y = lerp(f.rotFrom, f.rotTo, e);
-    if (f.t === 1) { focus = null; controls.enabled = true; } // back home: hand control back
-  }
+    } else if (f.phase === 'opening') {
+        // Keep the gift in front of the camera
+        holdPoint(_hold).y -= f.lift;
+        g.position.copy(_hold);
+
+        // Increasing shake amplitude
+        const amplitude = 0.06 * f.t ** 2;
+
+        g.position.x += amplitude * Math.sin(f.t * 100);
+        g.position.y += amplitude * Math.cos(f.t * 120);
+        g.position.z += amplitude * Math.cos(f.t * 140);
+        // gift.position.y = u.restY + arc * SHAKE.height;
+        // gift.rotation.z = wiggle * arc * SHAKE.tilt * 0.3;
+        // gift.rotation.x = wiggle* arc * SHAKE.tilt;
+
+        if (f.t >= 1) {
+            revealGift(f);
+        }
+    } else if (f.phase == 'revealed') {
+        
+    }
+    else { // 'out'
+        swingCamera(f.from.cam, f.from.target, f.home.cam, f.home.target, e);
+        g.position.lerpVectors(f.giftFrom, f.giftHome.pos, e);
+        g.rotation.y = lerp(f.rotFrom, f.rotTo, e);
+        if (f.t === 1) { focus = null; controls.enabled = true; } // back home: hand control back
+    }
 });
 
 // put the gift back button; Esc does the same
@@ -640,10 +709,17 @@ closeButton.className = 'retro-btn';
 closeButton.classList.add('retro-btn-pink');
 closeButton.textContent = 'put the gift back';
 closeButton.setAttribute('aria-label', 'Put the gift back');
-closeButton.hidden = true;
+buttonRow.hidden = true;
 closeButton.addEventListener('click', unfocusGift);
 
+const openButton = document.createElement('button');
+openButton.className = 'retro-btn';
+openButton.textContent = 'open the gift';
+openButton.setAttribute('aria-label', 'Open the gift');
+openButton.addEventListener('click', openGift);
+
 buttonRow.appendChild(closeButton);
+buttonRow.appendChild(openButton);
 document.body.appendChild(buttonRow);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') unfocusGift(); });
 
