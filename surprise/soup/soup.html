@@ -8,15 +8,25 @@
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">   <style>
         html, body { margin: 0; height: 100vh; width: 100vw; overflow: hidden; } 
         canvas { display: block; height: 100vh; width: 100vw; top:0;}
-        .close-gift {
+        .btn-row {
+            position: fixed;
+            bottom:30px;
+            top: auto;
+            width: 100vw;
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            flex-wrap:wrap;
+        }
+        .retro-btn {
             --bg: #5ec8ff;
             --shadow-inner: #3498db;
             --text: #1a1a1a;
-            position: fixed; 
+            /* position: fixed; 
             bottom: 30px; 
             top: auto;
             left: 50%; transform: translateX(-50%);
-            -webkit-transform: translateX(-50%); 
+            -webkit-transform: translateX(-50%);  */
             font-family: 'Silkscreen', monospace;
             width: auto; height: 48px;
             /* border-radius: 50%; border: 3px solid #0e3b33; background: #edfffc; color: #0e3b33; */
@@ -36,11 +46,11 @@
                 inset 3px 3px 0px #ffffff,
                 inset -3px -4px 0px var(--shadow-inner);
         }
-        .close-gift:hover {
+        .retro-btn:hover {
         filter: brightness(1.04);
         }
-        .close-gift:active {
-            transform: translate(calc(-50% + 3px), 2px);
+        .retro-btn:active {
+            transform: translate(3px, 2px);
             border-right-width: 3px;
             border-bottom-width: 3px;
             border-top-width: 4px;
@@ -48,6 +58,13 @@
             box-shadow: 
                 inset 3px 3px 0px var(--shadow-inner),
                 inset -2px -2px 0px #ffffff;
+        }
+
+        .retro-btn-pink {
+            --bg: #ff6b9e;
+            --shadow-inner: #d9487a;
+            --text: #ffffff;
+            text-shadow: 2px 2px 0px #d9487a;
         }
     </style>
 </head>

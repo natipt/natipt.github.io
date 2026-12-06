@@ -599,6 +599,12 @@ function unfocusGift() {
   closeButton.hidden = true;
 }
 
+function openGift() {
+    if (!focus || focus.phase === 'out') return;
+    const f = focus;
+    // TODO: finish this
+}
+
 const _hold = new THREE.Vector3();
 updaters.push((dt) => {
   if (!focus) return;
@@ -627,13 +633,18 @@ updaters.push((dt) => {
 });
 
 // put the gift back button; Esc does the same
+const buttonRow = document.createElement('div');
+buttonRow.className = 'btn-row';
 const closeButton = document.createElement('button');
-closeButton.className = 'close-gift';
+closeButton.className = 'retro-btn';
+closeButton.classList.add('retro-btn-pink');
 closeButton.textContent = 'put the gift back';
 closeButton.setAttribute('aria-label', 'Put the gift back');
 closeButton.hidden = true;
 closeButton.addEventListener('click', unfocusGift);
-document.body.appendChild(closeButton);
+
+buttonRow.appendChild(closeButton);
+document.body.appendChild(buttonRow);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') unfocusGift(); });
 
 const canvas = renderer.domElement;
@@ -653,3 +664,6 @@ canvas.addEventListener('pointerup', (e) => {
   const gift = pickGift(e);
   if (gift && !focus) focusGift(gift);
 });
+
+
+// open the gift button
