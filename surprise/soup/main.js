@@ -626,7 +626,7 @@ updaters.push((dt) => {
   }
 });
 
-// X button (top right) to put the gift back; Esc does the same
+// put the gift back button; Esc does the same
 const closeButton = document.createElement('button');
 closeButton.className = 'close-gift';
 closeButton.textContent = 'put the gift back';
