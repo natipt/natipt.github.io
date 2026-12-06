@@ -629,7 +629,7 @@ updaters.push((dt) => {
 // X button (top right) to put the gift back; Esc does the same
 const closeButton = document.createElement('button');
 closeButton.className = 'close-gift';
-closeButton.textContent = '✕';
+closeButton.textContent = 'put the gift back';
 closeButton.setAttribute('aria-label', 'Put the gift back');
 closeButton.hidden = true;
 closeButton.addEventListener('click', unfocusGift);
