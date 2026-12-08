@@ -742,4 +742,121 @@ canvas.addEventListener('pointerup', (e) => {
 });
 
 
-// open the gift button
+
+// casette trial
+import {clayBox} from './gifts.js';
+
+const h = 1.5;
+const w = 3.0;
+const d = 0.3;
+const casette = new THREE.Group();
+casette.position.set(3.3, 2.6, 4.9); // TEMP: ~5 units in front of the starting camera, centered on screen
+
+const casetteMat = toonMaterial({color: '#333333'});
+const casetteYellowMat = toonMaterial({color: '#eed82a'});
+const casetteBody = new THREE.Mesh(clayBox(w, h, d), casetteMat); // grey shell: back and sides
+
+casette.add(casetteBody);
+
+controls.target.copy(casette.position); // TEMP: orbit around the cassette while building it
+controls.update();
+scene.add(casette);
+
+
+const axes = new THREE.AxesHelper(2);   // 2 = line length
+casette.add(axes);                      // attach to the cassette: shows ITS local axes
+
+
+const bw = 2.0; // bottom width of trapezoid
+const tw = 1.4;
+const th = 0.3;
+const trapezoid = new THREE.Shape();
+trapezoid.moveTo(-bw / 2, 0);    // bottom left
+trapezoid.lineTo( bw / 2, 0);    // bottom right
+trapezoid.lineTo( tw / 2, th);   // top right
+trapezoid.lineTo(-tw / 2, th);   // top left
+const extrudeSettings = {
+	depth: 0.17,
+	bevelEnabled: true,
+	bevelSegments: 6,
+	// steps: 2,
+	bevelSize: 0.03,
+	bevelThickness: 0.03
+};
+const trapezoidGeometry = new THREE.ExtrudeGeometry( trapezoid, extrudeSettings );
+const trapezoidMesh = new THREE.Mesh( trapezoidGeometry, casetteMat  );
+trapezoidMesh.position.z = d / 2 - 0.1; 
+trapezoidMesh.position.y = -h / 2 + 0.02;
+casette.add(trapezoidMesh);
+
+// Rounded rectangle centered on 0,0. Works for a Shape (the outline) or a Path (a hole).
+function roundedRect(p, w, h, r) {
+    const x = -w / 2, y = -h / 2;
+    p.moveTo(x + r, y);
+    p.lineTo(x + w - r, y);     p.quadraticCurveTo(x + w, y, x + w, y + r);
+    p.lineTo(x + w, y + h - r); p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    p.lineTo(x + r, y + h);     p.quadraticCurveTo(x, y + h, x, y + h - r);
+    p.lineTo(x, y + r);         p.quadraticCurveTo(x, y, x + r, y);
+    return p;
+  }
+  
+  // Rim around the 4 edges, flush with the trapezoid
+  const boxR = 0.1;   // the body's edge radius (clayBox's default, since none is passed)
+  const rimW = 0.12;  // border width: must be more than boxR to cover the body's rounded edge
+  const rimR = 0.03;  // the strips' own edge roundness (same as the trapezoid's bevel)
+  
+  const front = trapezoidMesh.position.z + extrudeSettings.depth + extrudeSettings.bevelThickness; // trapezoid's front surface
+  const back  = - d / 2 ;  // the body's side is flat behind d/2 - boxR, so the strip's side joins it seamlessly
+  const rimD  = front - back;
+  const rimZ  = (front + back) / 2;   // clayBox is centered, so its middle goes halfway between back and front
+  
+  const strips = [
+    { sx: w,    sy: rimW, x: 0,                 y:  h / 2 - rimW / 2 }, // top
+    { sx: w,    sy: rimW, x: 0,                 y: -h / 2 + rimW / 2 }, // bottom
+    { sx: rimW, sy: h,    x: -w / 2 + rimW / 2, y: 0 },                 // left
+    { sx: rimW, sy: h,    x:  w / 2 - rimW / 2, y: 0 },                 // right
+  ];
+  for (const s of strips) {
+    const strip = new THREE.Mesh(clayBox(s.sx, s.sy, rimD), casetteMat);
+    strip.position.set(s.x, s.y, rimZ);
+    casette.add(strip);
+  }
+
+// -- Front label: white / yellow / white stripes, drawn on a canvas --
+const labelCanvas = document.createElement('canvas');
+labelCanvas.width = 512; labelCanvas.height = 256;
+const lg = labelCanvas.getContext('2d');
+lg.fillStyle = '#fbf6e9'; lg.fillRect(0, 0, 512, 256);             // off-white everywhere
+lg.fillStyle = '#eed82a'; lg.fillRect(0, 256 * 0.33, 512, 256 * 0.34); // yellow stripe across the middle third
+const labelTex = new THREE.CanvasTexture(labelCanvas);
+labelTex.colorSpace = THREE.SRGBColorSpace;
+
+// warm shadows so the yellow doesn't turn green under the teal ramp
+const labelRamp = makeRamp(['#c9783a', '#e8a24f', '#ffd98c', '#ffffff'], [0.45, 0.6, 0.84]);
+const labelMat = toonMaterial({ map: labelTex }, labelRamp);
+
+const labelW = w - 2 * rimW + 0.04, labelH = h - 2 * rimW + 0.04; // fills the hollow, edges tucked under the rim
+const label = new THREE.Mesh(new THREE.PlaneGeometry(labelW, labelH), labelMat);
+label.position.z = d / 2 + 0.005; // just in front of the body's face, behind the rim
+casette.add(label);
+
+// -- Window: black rectangle in the yellow stripe --
+const winW = w * 0.42, winH = labelH * 0.34 * 0.75; // 3/4 of the yellow stripe's height
+const windowMesh = new THREE.Mesh(clayBox(winW, winH, 0.04, 0.015), toonMaterial({ color: '#1a1a1a' }));
+windowMesh.position.z = d / 2 + 0.02;
+casette.add(windowMesh);
+
+// -- Two reels on the window (Groups, so later you can spin them with reel.rotation.z) --
+const reelMat = toonMaterial({ color: '#f4efe4' }, labelRamp);
+const hubMat = toonMaterial({ color: '#333333' });
+const reels = [];
+for (const side of [-1, 1]) {
+  const reel = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(winH * 0.35, winH * 0.35, 0.04, 24), reelMat);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(winH * 0.14, winH * 0.14, 0.05, 6), hubMat); // 6 sides = gear-ish
+  disc.rotation.x = hub.rotation.x = Math.PI / 2; // cylinders stand along y; tip them to face forward (z)
+  reel.add(disc, hub);
+  reel.position.set(side * winW * 0.27, 0, d / 2 + 0.06);
+  casette.add(reel);
+  reels.push(reel);
+}

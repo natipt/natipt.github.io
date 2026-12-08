@@ -82,7 +82,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // A rounded box with a gentle lumpy wobble, like it was shaped by hand
-function clayBox(w, h, d, radius, seed = 0, lump = 0.006) {
+export function clayBox(w, h, d, radius, seed = 0, lump = 0.006) {
   const geo = new RoundedBoxGeometry(w, h, d, 4, radius); // width, height, depth, segments, radius
   const pos = geo.attributes.position, nrm = geo.attributes.normal;
   for (let i = 0; i < pos.count; i++) {
