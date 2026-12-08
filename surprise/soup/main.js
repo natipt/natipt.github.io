@@ -610,7 +610,6 @@ function focusGift(gift) {
     lift: new THREE.Box3().setFromObject(gift).getCenter(new THREE.Vector3()).y - gift.position.y,
   };
   controls.enabled = false;             // no orbiting while looking at a gift
-  buttonRow.hidden = false;
 }
 
 function unfocusGift() {
@@ -716,10 +715,20 @@ function revealGift(f) {
     f.phase = 'revealed';
 }
 
+
+// The scale that fits a slot. One pixel at that depth is 2 * halfH / innerHeight world units, so:
+const SLOT_DEPTH = 2.0;
+function slotScale(slot, itemWidth) {
+  const halfH = SLOT_DEPTH * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const pxToWorld = (2 * halfH) / innerHeight;
+  return (slot.clientWidth * 0.8 * pxToWorld) / itemWidth; // fill 80% of the box
+}
+const flights = [];
 function collectItem() {
     const f = focus;
     if (!f || f.phase !=="revealed" || !f.item) return;
-    const item = f.item, slot = slots[f.gift.userData.idex];
+    const item = f.item, slot = slots[f.gift.userData.index];
+    inventoryBar.hidden = false;
 
     camera.attach(item); // reparent to camera without moving
     flights.push({
@@ -730,8 +739,29 @@ function collectItem() {
         toScale: slotScale(slot, 2.5),
     });
 
-    f.item = null; // stop 
+    f.item = null; // stop spinnies
+    itemPrompt.hidden = true;
+    unfocusGift(); // start swinging the camera home
 }
+window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() === 'a') collectItem();
+  });
+
+const _slotPos = new THREE.Vector3(), _identity = new THREE.Quaternion();
+updaters.push((dt) => {
+  for (const fl of flights) {
+    fl.t = Math.min(fl.t + dt / 0.9, 1);   // 0.9 s flight
+    const e = ease(fl.t);
+    slotPoint(fl.slot, _slotPos);
+    fl.item.position.lerpVectors(fl.fromPos, _slotPos, e);
+    fl.item.quaternion.slerpQuaternions(fl.fromQuat, _identity, e); // identity in camera space = facing you
+    fl.item.scale.setScalar(lerp(fl.fromScale, fl.toScale, e));
+    if (fl.t === 1) {
+      fl.item.position.copy(_slotPos);      // keep it pinned (follows a window resize)
+      fl.item.rotateY(dt * 0.6);            // idle spin inside its box
+    }
+  }
+});
 
 const _hold = new THREE.Vector3();
 updaters.push((dt) => {
@@ -748,6 +778,7 @@ updaters.push((dt) => {
         if (f.t === 1) f.phase = 'held';
 
     } else if (f.phase === 'held') {
+        buttonRow.hidden = false; 
         holdPoint(_hold).y -= f.lift;     // stay put (also follows a window resize or phone rotation)
         g.position.copy(_hold);
         g.rotation.y += FOCUS.idleSpin * dt;
