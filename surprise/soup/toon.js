@@ -101,6 +101,7 @@ export function setOutlineResolution(renderer, widthCss = outlineWidthCss) {
 
 const outlineVertex = /* glsl */`
 uniform float uWidth;
+uniform float uWidthScale; // per-material multiplier (addOutlines' scale argument)
 uniform vec2 uResolution;
 #include <fog_pars_vertex>
 void main() {
@@ -114,7 +115,7 @@ void main() {
     if ( len > 1e-6 ) dir /= len;
 
     // push it out by uWidth pixels (NDC spans 2 units across uResolution pixels; times w undoes the perspective divide)
-    clip.xy += dir * uWidth * 2.0 / uResolution * clip.w;
+    clip.xy += dir * uWidth * uWidthScale * 2.0 / uResolution * clip.w;
     gl_Position = clip;
     #include <fog_vertex>
 }
@@ -131,16 +132,18 @@ void main() {
 }
 `;
 
-const outlineMaterials = new Map(); // one material per color
-function outlineMaterial(color) {
-    const key = new THREE.Color(color).getHexString();
+const outlineMaterials = new Map(); // one material per color + width (+ silhouette mode)
+function outlineMaterial(color, scale = 1, silhouette = false) {
+    const key = new THREE.Color(color).getHexString() + '@' + scale + (silhouette ? '#silhouette' : '');
     if (!outlineMaterials.has(key)) {
         const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(color) } }]);
         uniforms.uWidth = outlineShared.uWidth;           // shared, so resizing updates every outline
         uniforms.uResolution = outlineShared.uResolution;
+        uniforms.uWidthScale = { value: scale };          // 2 = twice the normal outline width
         outlineMaterials.set(key, new THREE.ShaderMaterial({
             uniforms, vertexShader: outlineVertex, fragmentShader: outlineFragment,
             side: THREE.BackSide, fog: true,
+            depthWrite: !silhouette, // silhouette mode: don't block the meshes drawn after, so they paint over the inner outlines
         }));
     }
     return outlineMaterials.get(key);
@@ -148,20 +151,37 @@ function outlineMaterial(color) {
 
 // Add outlines to every mesh inside `root`.
 // color: a color, or a function (mesh) => color to pick per mesh.
-export function addOutlines(root, color) {
+// scale: outline width multiplier for these meshes (1 = the normal width set in setOutlineResolution)
+export function addOutlines(root, color, scale = 1) {
     const meshes = [];
     root.traverse(o => { if (o.isMesh && !o.userData.isOutline) meshes.push(o); });
     for (const mesh of meshes) {
         const c = typeof color === 'function' ? color(mesh) : color;
         if (c == null) continue; // let the picker skip meshes
-        const outline = new THREE.Mesh(mesh.geometry, outlineMaterial(c));
+        const outline = new THREE.Mesh(mesh.geometry, outlineMaterial(c, scale));
         outline.userData.isOutline = true;
+        outline.userData.outlineColor = c; // remembered so setOutlineStyle can restyle it later
         outline.castShadow = outline.receiveShadow = false;
         outline.raycast = () => {}; // invisible to clicks, so raycasts still hit the real mesh
         mesh.add(outline);
     }
 }
 
+// Restyle the existing outlines inside `root` (used for inventory items).
+// silhouette: true -> only the OUTER outline shows. All of root's outline hulls draw first (renderOrder 2)
+// without writing depth, then root's meshes draw on top (renderOrder 3) and cover every inner outline.
+// Only the ring sticking out past the whole object's edge survives. (Anything drawn behind it should use
+// renderOrder <= 1, like the slot panels, or it would paint over the hulls.)
+export function setOutlineStyle(root, { color, scale = 1, silhouette = false } = {}) {
+    root.traverse(o => {
+        if (o.userData.isOutline) {
+            o.material = outlineMaterial(color ?? o.userData.outlineColor, scale, silhouette);
+            o.renderOrder = silhouette ? 2 : 0;
+        } else if (o.isMesh) {
+            o.renderOrder = silhouette ? 3 : 0;
+        }
+    });
+}
+
 
 window.ramp = defaultRamp; // for live tweaking in the console, e.g. ramp.uRamp.value[0].set('#0a5f8c')
-

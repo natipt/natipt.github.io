@@ -2,6 +2,17 @@ import * as THREE from 'three';
 import {clayBox} from './gifts.js';
 import { toonMaterial, makeRamp, addOutlines } from './toon.js';
 
+// Rounded rectangle centered on 0,0. Works for a Shape (the outline) or a Path (a hole).
+export function roundedRect(p, w, h, r) {
+    const x = -w / 2, y = -h / 2;
+    p.moveTo(x + r, y);
+    p.lineTo(x + w - r, y);     p.quadraticCurveTo(x + w, y, x + w, y + r);
+    p.lineTo(x + w, y + h - r); p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    p.lineTo(x + r, y + h);     p.quadraticCurveTo(x, y + h, x, y + h - r);
+    p.lineTo(x, y + r);         p.quadraticCurveTo(x, y, x + r, y);
+    return p;
+}
+
 export function buildMixtape(h = 1.5, w = 2.5, d = 0.4, pos) {
     const mixtape = new THREE.Group();
     // mixtape.position.set(3.3, 2.6, 4.9); // TEMP: ~5 units in front of the starting camera, centered on screen
@@ -40,16 +51,6 @@ export function buildMixtape(h = 1.5, w = 2.5, d = 0.4, pos) {
     trapezoidMesh.position.y = -h / 2 + extrudeSettings.bevelSize; // bevelled bottom lands exactly on the bottom edge
     mixtape.add(trapezoidMesh);
     
-    // Rounded rectangle centered on 0,0. Works for a Shape (the outline) or a Path (a hole).
-    function roundedRect(p, w, h, r) {
-        const x = -w / 2, y = -h / 2;
-        p.moveTo(x + r, y);
-        p.lineTo(x + w - r, y);     p.quadraticCurveTo(x + w, y, x + w, y + r);
-        p.lineTo(x + w, y + h - r); p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-        p.lineTo(x + r, y + h);     p.quadraticCurveTo(x, y + h, x, y + h - r);
-        p.lineTo(x, y + r);         p.quadraticCurveTo(x, y, x + r, y);
-        return p;
-      }
       
       // Rim around the 4 edges, flush with the trapezoid
       const boxR = 0.12;  // the body's edge radius (passed to its clayBox above)

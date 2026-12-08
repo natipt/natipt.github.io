@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { toonMaterial, makeRamp, addOutlines, setOutlineResolution } from './toon.js';
+import { toonMaterial, makeRamp, addOutlines, setOutlineResolution, setOutlineStyle } from './toon.js';
 import { createSky, SKY } from './sky.js';
 
 // -- Renderer --
@@ -657,7 +657,7 @@ function burstConfetti(origin) {
     }
 }
 
-import { buildMixtape } from './items.js';
+import { buildMixtape, roundedRect } from './items.js';
 
 // function revealGift(f) {
 //     const g = f.gift;
@@ -723,6 +723,34 @@ function slotScale(slot, itemWidth) {
   const pxToWorld = (2 * halfH) / innerHeight;
   return (slot.clientWidth * 0.8 * pxToWorld) / itemWidth; // fill 80% of the box
 }
+
+// Slot backgrounds drawn in 3D (camera children), so the 3D items can sit in front of them.
+// The HTML .slot only draws the border on top; its middle should stay transparent.
+const slotBgMat = new THREE.MeshBasicMaterial({
+  color: '#ffffff',   // unlit, so it shows exactly this color
+  fog: false,         // scene fog shouldn't tint the UI
+  toneMapped: false,  // match CSS colors exactly
+});
+const slotBgs = slots.map(() => {
+  const bg = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(new THREE.Shape(), 1, 1, 0.12)), slotBgMat);
+  bg.renderOrder = 1; // after the world (0), before inventory items' outlines (2) and meshes (3)
+  camera.add(bg);     // camera child: glued to the screen
+  return bg;
+});
+const BG_DEPTH = SLOT_DEPTH + 0.2; // a bit further than the items, so it's always behind them
+function placeSlotBgs() {
+  const halfH = BG_DEPTH * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const pxToWorld = (2 * halfH) / innerHeight;     // world units per pixel at that depth
+  slots.forEach((slot, i) => {
+    const r = slot.getBoundingClientRect();
+    const ndcX = ((r.left + r.width / 2) / innerWidth) * 2 - 1;
+    const ndcY = -(((r.top + r.height / 2) / innerHeight) * 2 - 1);
+    slotBgs[i].position.set(ndcX * halfH * camera.aspect, ndcY * halfH, -BG_DEPTH);
+    slotBgs[i].scale.set(r.width * pxToWorld, r.height * pxToWorld, 1); // the 1x1 shape stretched to the slot's size
+    slotBgs[i].visible = !inventoryBar.hidden;
+  });
+}
+updaters.push(() => placeSlotBgs()); // every frame: follows resizes and the bar showing/hiding
 const flights = [];
 function collectItem() {
     const f = focus;
@@ -757,6 +785,10 @@ updaters.push((dt) => {
     fl.item.quaternion.slerpQuaternions(fl.fromQuat, _identity, e); // identity in camera space = facing you
     fl.item.scale.setScalar(lerp(fl.fromScale, fl.toScale, e));
     if (fl.t === 1) {
+      if (!fl.landed) { // once it's in its box: thick hot-pink outline around the outer silhouette only
+        fl.landed = true;
+        setOutlineStyle(fl.item, { color: '#ff3fa4', scale: 3, silhouette: true });
+      }
       fl.item.position.copy(_slotPos);      // keep it pinned (follows a window resize)
       fl.item.rotateY(dt * 0.6);            // idle spin inside its box
     }
