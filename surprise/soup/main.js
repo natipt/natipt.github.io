@@ -464,7 +464,7 @@ const giftSpecs = [
     { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc' }, 
     { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e' }, 
     { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d' },
-    { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6', item: 'casette' }, // WILL CONTAIN CASETTE
+    { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6', item: 'mixtape' }, // WILL CONTAIN THE MIXTAPE
 ];
 
 const gifts = [];
@@ -598,6 +598,7 @@ function unfocusGift() {
   // its original angle, but the copy of it nearest where it is now (so it doesn't unwind 10 spins), minus `turns` spins back
   f.rotTo = home + (Math.round((f.rotFrom - home) / (Math.PI * 2)) - FOCUS.turns) * Math.PI * 2;
   buttonRow.hidden = true;
+  itemPrompt.hidden = true;
 }
 
 function openGift() {
@@ -632,27 +633,61 @@ function burstConfetti(origin) {
     }
 }
 
-import { buildCasette } from './items.js';
+import { buildMixtape } from './items.js';
+
+// function revealGift(f) {
+//     const g = f.gift;
+
+//     // Capture explosion location before moving the gift
+//     const explosionPos = g.position.clone();
+//     explosionPos.y += f.lift; // gift center rather than bottom
+
+//     explosionPos.project(camera); // world space position to normalized device coordinates
+
+//     const origin = {
+//         x: (explosionPos.x + 1) / 2,
+//         y: (1 - explosionPos.y) / 2
+//     };
+
+//     burstConfetti(origin);
+
+//     g.position.copy(f.giftHome.pos);
+//     g.rotation.y = f.giftHome.rotY;
+
+//     f.phase = 'revealed';
+// }
+
+// Put an HTML element just under a 3D object on screen (the element's top-center lands on that point)
+const _screen = new THREE.Vector3();
+function placeUnder(el, obj, drop) {
+    _screen.copy(obj.position);
+    _screen.y -= drop;                           // a point a bit below the object's center
+    _screen.project(camera);                     // world -> -1..1 screen coordinates
+    el.style.left = (_screen.x + 1) / 2 * innerWidth + 'px';
+    el.style.top  = (1 - _screen.y) / 2 * innerHeight + 'px'; // screen y points down, NDC y points up
+}
 
 function revealGift(f) {
     const g = f.gift;
+    const burstPos = g.position.clone();
+    burstPos.y += f.lift;                      // the gift's center, where the confetti comes from
 
-    // Capture explosion location before moving the gift
-    const explosionPos = g.position.clone();
-    explosionPos.y += f.lift; // gift center rather than bottom
+    if (g.userData.item === 'mixtape') {
+        f.item = buildMixtape();               // no arguments: default sizes
+        f.item.position.copy(burstPos);        // place it here instead
+        f.item.lookAt(camera.position);        // turn its +z (the label side) toward the camera
+        f.item.scale.setScalar(0.25);
+        scene.add(f.item);
+        // innerHTML (not textContent) so the item name can be wrapped in a span; styled green by .item-name in soup.html
+        itemPrompt.innerHTML = `Press A to add <span class="item-name">${g.userData.item}</span> to Inventory`;
+        itemPrompt.hidden = false;
+    }
 
-    explosionPos.project(camera); // world space position to normalized device coordinates
-
-    const origin = {
-        x: (explosionPos.x + 1) / 2,
-        y: (1 - explosionPos.y) / 2
-    };
-
-    burstConfetti(origin);
+    const explosionPos = burstPos.clone().project(camera); // (project changes the vector, so use a copy)
+    burstConfetti({ x: (explosionPos.x + 1) / 2, y: (1 - explosionPos.y) / 2 });
 
     g.position.copy(f.giftHome.pos);
     g.rotation.y = f.giftHome.rotY;
-
     f.phase = 'revealed';
 }
 
@@ -694,13 +729,15 @@ updaters.push((dt) => {
             revealGift(f);
         }
     } else if (f.phase == 'revealed') {
-        const g = f.gift;
-        if (g.userData.item == 'casette') {
-            const item = buildCasette();
-            const pos = g.position.clone();
-            item.position.copy(pos);
-            scene.add(item);
-        }
+        if (f.item) f.item.rotateY(dt * 0.6); // slow spin on its own up axis: ~one turn every 10 s
+        if (f.item) placeUnder(itemPrompt, f.item, 0.3); // 0.3 ≈ half the scaled cassette's height + a gap
+        // const g = f.gift;
+        // if (g.userData.item == 'casette') {
+        //     const item = buildCasette();
+        //     const pos = g.position.clone();
+        //     item.position.copy(pos);
+        //     scene.add(item);
+        // }
     }
     else { // 'out'
         swingCamera(f.from.cam, f.from.target, f.home.cam, f.home.target, e);
@@ -709,6 +746,13 @@ updaters.push((dt) => {
         if (f.t === 1) { focus = null; controls.enabled = true; } // back home: hand control back
     }
 });
+
+// "Press I to add to Inventory" text, shown under a revealed item (styled by .item-prompt in soup.html)
+const itemPrompt = document.createElement('div');
+itemPrompt.className = 'item-prompt';
+itemPrompt.textContent = 'Press I to add to Inventory';
+itemPrompt.hidden = true;
+document.body.appendChild(itemPrompt);
 
 // put the gift back button; Esc does the same
 const buttonRow = document.createElement('div');

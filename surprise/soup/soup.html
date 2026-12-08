@@ -70,6 +70,26 @@
         [hidden] {
             display: none !important;
         }
+
+        .item-prompt {
+            position: fixed;
+            transform: translateX(-50%);
+            font-family: 'Silkscreen', monospace;
+            font-size: 20px;
+            color: #000000;
+            text-shadow: 2px 2px 0 #3064ff;
+            /* white-space: nowrap; */
+            max-width: 100vw;
+            text-align:center;
+            pointer-events: none;
+            animation: blink 1s steps(1) infinite;
+        }
+        .item-name {
+            color: #2fbf4f; /* item names are always green */
+        }
+        @keyframes blink {
+            50% { opacity: 0; }
+        }
     </style>
 </head>
 <body>
