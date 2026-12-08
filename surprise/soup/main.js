@@ -487,6 +487,18 @@ for (const [i, spec] of giftSpecs.entries()) {
     gifts.push(gift);
 };
 
+const inventoryBar = document.createElement('div');
+inventoryBar.className = 'inventory';
+const slots = gifts.map((gift, i) => {
+    gift.userData.index = i;
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    inventoryBar.appendChild(slot);
+    return slot;
+});
+document.body.appendChild(inventoryBar);
+
+
 // -- Gift cliking logic---
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2(); // normalized device coordinates: x, y in [-1, 1], y up

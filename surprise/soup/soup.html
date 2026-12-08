@@ -90,6 +90,21 @@
         @keyframes blink {
             50% { opacity: 0; }
         }
+        .inventory {
+            position: fixed;
+            bottom: 16px;
+            width: 100vw;
+            display: flex;
+            justify-content: center;
+            gap: min(16px, 1.5vw);
+        }
+        .slot {
+            height: min(100px, 13vw);
+            width: min(100px, 13vw);
+            background:#ffffff;
+            border: 3px solid black;
+            box-shadow: inset -5px -5px 0 #2974B8, inset 5px 5px 0 #cddaf2;
+        }
     </style>
 </head>
 <body>
