@@ -132,20 +132,22 @@ void main() {
 }
 `;
 
-const outlineMaterials = new Map(); // one material per color + width (+ silhouette mode)
+function newOutlineMaterial(color, scale = 1, silhouette = false) {
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(color) } }]);
+    uniforms.uWidth = outlineShared.uWidth;           // shared, so resizing updates every outline
+    uniforms.uResolution = outlineShared.uResolution;
+    uniforms.uWidthScale = { value: scale };          // 2 = twice the normal outline width
+    return new THREE.ShaderMaterial({
+        uniforms, vertexShader: outlineVertex, fragmentShader: outlineFragment,
+        side: THREE.BackSide, fog: true,
+        depthWrite: !silhouette, // silhouette mode: don't block the meshes drawn after, so they paint over the inner outlines
+    });
+}
+
+const outlineMaterials = new Map(); // one shared material per color + width (+ silhouette mode)
 function outlineMaterial(color, scale = 1, silhouette = false) {
     const key = new THREE.Color(color).getHexString() + '@' + scale + (silhouette ? '#silhouette' : '');
-    if (!outlineMaterials.has(key)) {
-        const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(color) } }]);
-        uniforms.uWidth = outlineShared.uWidth;           // shared, so resizing updates every outline
-        uniforms.uResolution = outlineShared.uResolution;
-        uniforms.uWidthScale = { value: scale };          // 2 = twice the normal outline width
-        outlineMaterials.set(key, new THREE.ShaderMaterial({
-            uniforms, vertexShader: outlineVertex, fragmentShader: outlineFragment,
-            side: THREE.BackSide, fog: true,
-            depthWrite: !silhouette, // silhouette mode: don't block the meshes drawn after, so they paint over the inner outlines
-        }));
-    }
+    if (!outlineMaterials.has(key)) outlineMaterials.set(key, newOutlineMaterial(color, scale, silhouette));
     return outlineMaterials.get(key);
 }
 
@@ -185,3 +187,16 @@ export function setOutlineStyle(root, { color, scale = 1, silhouette = false } =
 
 
 window.ramp = defaultRamp; // for live tweaking in the console, e.g. ramp.uRamp.value[0].set('#0a5f8c')
+
+// Give everything inside `root` its OWN outline material (not shared with anything else) and return it,
+// so you can animate it: material.uniforms.uColor.value (a THREE.Color) and material.uniforms.uWidthScale.value.
+// Same render-order setup as setOutlineStyle. color defaults to the outline color root already has.
+export function ownOutline(root, { color, scale = 1, silhouette = true } = {}) {
+    if (color == null) root.traverse(o => { if (color == null && o.userData.isOutline) color = o.userData.outlineColor; });
+    const material = newOutlineMaterial(color ?? '#000000', scale, silhouette);
+    root.traverse(o => {
+        if (o.userData.isOutline) { o.material = material; o.renderOrder = silhouette ? 2 : 0; }
+        else if (o.isMesh) o.renderOrder = silhouette ? 3 : 0;
+    });
+    return material;
+}

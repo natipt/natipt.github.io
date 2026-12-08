@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { toonMaterial, makeRamp, addOutlines, setOutlineResolution, setOutlineStyle } from './toon.js';
+import { toonMaterial, makeRamp, addOutlines, setOutlineResolution, setOutlineStyle, ownOutline } from './toon.js';
 import { createSky, SKY } from './sky.js';
 
 // -- Renderer --
@@ -724,33 +724,78 @@ function slotScale(slot, itemWidth) {
   return (slot.clientWidth * 0.8 * pxToWorld) / itemWidth; // fill 80% of the box
 }
 
-// Slot backgrounds drawn in 3D (camera children), so the 3D items can sit in front of them.
-// The HTML .slot only draws the border on top; its middle should stay transparent.
-const slotBgMat = new THREE.MeshBasicMaterial({
-  color: '#ffffff',   // unlit, so it shows exactly this color
-  fog: false,         // scene fog shouldn't tint the UI
-  toneMapped: false,  // match CSS colors exactly
+// Inventory slots drawn in 3D (camera children), so items and their outlines can sit IN FRONT of the box.
+// The HTML .slot divs are invisible placeholders: CSS decides their size and position (responsive),
+// and every frame we measure them and draw the box there. Looks like the old CSS:
+// a black border + inset "bevel" shadows (light on top/left, dark on bottom/right) + a white fill.
+const SLOT_STYLE = {
+  border: 3,              // px, like `border: 3px solid black`
+  bevel: 5,               // px, like the 5px inset box-shadows
+  borderColor: '#000000',
+  fill: '#ffffff',
+  light: '#cddaf2',       // inset 5px 5px (top + left)
+  dark: '#2974B8',        // inset -5px -5px (bottom + right, drawn on top of the light one, like in CSS)
+};
+const uiMat = (color) => new THREE.MeshBasicMaterial({
+  color, fog: false, toneMapped: false, // flat, exact UI colors
+  depthTest: false, depthWrite: false,  // the layers sit in one plane: draw purely in renderOrder (painter's) order
 });
-const slotBgs = slots.map(() => {
-  const bg = new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(new THREE.Shape(), 1, 1, 0.12)), slotBgMat);
-  bg.renderOrder = 1; // after the world (0), before inventory items' outlines (2) and meshes (3)
-  camera.add(bg);     // camera child: glued to the screen
-  return bg;
+const unitPlane = new THREE.PlaneGeometry(1, 1); // every layer is this 1x1 square, scaled to pixels
+
+// one Group per slot; the group is scaled so that 1 local unit = 1 screen pixel
+const slotBoxes = slots.map(() => {
+  const box = new THREE.Group();
+  const layer = (color, order) => {
+    const m = new THREE.Mesh(unitPlane, uiMat(color));
+    m.renderOrder = order; // after the world (0); all before item outlines (2) and item meshes (3)
+    box.add(m);
+    return m;
+  };
+  box.userData.layers = {
+    border:   layer(SLOT_STYLE.borderColor, 1.0),
+    fill:     layer(SLOT_STYLE.fill,        1.1),
+    lightTop: layer(SLOT_STYLE.light,       1.2),
+    lightLeft:layer(SLOT_STYLE.light,       1.2),
+    darkRight:layer(SLOT_STYLE.dark,        1.3),
+    darkBottom:layer(SLOT_STYLE.dark,       1.3),
+  };
+  camera.add(box); // camera child: glued to the screen
+  return box;
 });
-const BG_DEPTH = SLOT_DEPTH + 0.2; // a bit further than the items, so it's always behind them
-function placeSlotBgs() {
+
+// size + position one layer in pixels (x, y = its center relative to the slot center; y up)
+function setRect(mesh, w, h, x, y) {
+  mesh.scale.set(w, h, 1);
+  mesh.position.set(x, y, 0);
+}
+
+const BG_DEPTH = SLOT_DEPTH + 0.2; // a bit further than the items
+function placeSlotBoxes() {
   const halfH = BG_DEPTH * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const pxToWorld = (2 * halfH) / innerHeight;     // world units per pixel at that depth
+  const { border: b, bevel: s } = SLOT_STYLE;
   slots.forEach((slot, i) => {
+    const box = slotBoxes[i], L = box.userData.layers;
+    box.visible = !inventoryBar.hidden;
+    if (!box.visible) return;
+
     const r = slot.getBoundingClientRect();
     const ndcX = ((r.left + r.width / 2) / innerWidth) * 2 - 1;
     const ndcY = -(((r.top + r.height / 2) / innerHeight) * 2 - 1);
-    slotBgs[i].position.set(ndcX * halfH * camera.aspect, ndcY * halfH, -BG_DEPTH);
-    slotBgs[i].scale.set(r.width * pxToWorld, r.height * pxToWorld, 1); // the 1x1 shape stretched to the slot's size
-    slotBgs[i].visible = !inventoryBar.hidden;
+    box.position.set(ndcX * halfH * camera.aspect, ndcY * halfH, -BG_DEPTH);
+    box.scale.setScalar(pxToWorld);                // from here on, children are in pixels
+
+    const W = r.width, H = r.height;               // whole slot, border included
+    const iw = W - 2 * b, ih = H - 2 * b;          // inside the border
+    setRect(L.border,     W,  H,  0, 0);
+    setRect(L.fill,       iw, ih, 0, 0);
+    setRect(L.lightTop,   iw, s,  0, ih / 2 - s / 2);
+    setRect(L.lightLeft,  s,  ih, -iw / 2 + s / 2, 0);
+    setRect(L.darkRight,  s,  ih, iw / 2 - s / 2, 0);   // full height, so it covers the light band at the top-right
+    setRect(L.darkBottom, iw, s,  0, -ih / 2 + s / 2);  // full width, covers the light band at the bottom-left
   });
 }
-updaters.push(() => placeSlotBgs()); // every frame: follows resizes and the bar showing/hiding
+updaters.push(() => placeSlotBoxes()); // every frame: follows resizes and the bar showing/hiding
 const flights = [];
 function collectItem() {
     const f = focus;
@@ -759,8 +804,11 @@ function collectItem() {
     inventoryBar.hidden = false;
 
     camera.attach(item); // reparent to camera without moving
+    // draw it after the slot boxes for the whole flight (not just once it lands), so it never slips behind them.
+    // Its own outline material (normal color/width for now), so the landing can fade it to pink smoothly.
+    const outline = ownOutline(item, { silhouette: true });
     flights.push({
-        item, slot, t:0,
+        item, slot, t:0, outline, glow: 0, spin: 0, hoverK: 0,
         fromPos: item.position.clone(), // this is in camera space methinks
         fromQuat: item.quaternion.clone(),
         fromScale: item.scale.x,
@@ -776,21 +824,43 @@ window.addEventListener('keydown', (e) => {
   });
 
 const _slotPos = new THREE.Vector3(), _identity = new THREE.Quaternion();
+const INV_PINK = new THREE.Color('#ff3fa4');
+const INV_HOVER = { scale: 1.15, tilt: 0.25 }; // hovered: 15% bigger, tilted 0.25 rad (~14°) to the left
+const _spinQ = new THREE.Quaternion(), _hoverQ = new THREE.Quaternion();
+const _yAxis = new THREE.Vector3(0, 1, 0), _zAxis = new THREE.Vector3(0, 0, 1); // z points at you, so + = counter-clockwise = leaning left
 updaters.push((dt) => {
   for (const fl of flights) {
-    fl.t = Math.min(fl.t + dt / 0.9, 1);   // 0.9 s flight
-    const e = ease(fl.t);
     slotPoint(fl.slot, _slotPos);
-    fl.item.position.lerpVectors(fl.fromPos, _slotPos, e);
-    fl.item.quaternion.slerpQuaternions(fl.fromQuat, _identity, e); // identity in camera space = facing you
-    fl.item.scale.setScalar(lerp(fl.fromScale, fl.toScale, e));
-    if (fl.t === 1) {
-      if (!fl.landed) { // once it's in its box: thick hot-pink outline around the outer silhouette only
+    if (!fl.landed) {
+      // flying: blend from where it was to its slot
+      fl.t = Math.min(fl.t + dt / 0.9, 1);   // 0.9 s flight
+      const e = ease(fl.t);
+      fl.item.position.lerpVectors(fl.fromPos, _slotPos, e);
+      fl.item.quaternion.slerpQuaternions(fl.fromQuat, _identity, e); // identity in camera space = facing you
+      fl.item.scale.setScalar(lerp(fl.fromScale, fl.toScale, e));
+      if (fl.t === 1) {
         fl.landed = true;
-        setOutlineStyle(fl.item, { color: '#ff3fa4', scale: 3, silhouette: true });
+        fl.outlineFrom = fl.outline.uniforms.uColor.value.clone(); // the pink fades in from this
       }
-      fl.item.position.copy(_slotPos);      // keep it pinned (follows a window resize)
-      fl.item.rotateY(dt * 0.6);            // idle spin inside its box
+    } else {
+      // landed: outline fades + grows to thick hot pink over ~0.4 s
+      if (fl.glow < 1) {
+        fl.glow = Math.min(fl.glow + dt / 0.4, 1);
+        const g = ease(fl.glow);
+        fl.outline.uniforms.uColor.value.lerpColors(fl.outlineFrom, INV_PINK, g);
+        fl.outline.uniforms.uWidthScale.value = lerp(1, 3, g);
+      }
+
+      // hover: hoverK eases toward 1 while the mouse is over this slot's div, back to 0 when it leaves
+      const target = fl.slot.matches(':hover') ? 1 : 0;
+      fl.hoverK += (target - fl.hoverK) * (1 - Math.exp(-dt * 12)); // smooth, same speed at any frame rate
+
+      fl.spin += dt * 0.6 * (1 - fl.hoverK);   // idle spin (pauses while hovered)
+      _spinQ.setFromAxisAngle(_yAxis, fl.spin);
+      _hoverQ.setFromAxisAngle(_zAxis, INV_HOVER.tilt);
+      fl.item.quaternion.slerpQuaternions(_spinQ, _hoverQ, fl.hoverK); // spinning <-> facing forward, tilted
+      fl.item.scale.setScalar(fl.toScale * lerp(1, INV_HOVER.scale, fl.hoverK));
+      fl.item.position.copy(_slotPos);         // stay pinned (follows a window resize)
     }
   }
 });
