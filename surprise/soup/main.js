@@ -29,6 +29,7 @@ const camera = new THREE.PerspectiveCamera(
     200 // far plane
 );
 camera.position.set(6, 3.5, 9);
+scene.add(camera);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 1.6, 0); // center of the orbiting -- TODO: set to middle of tree
@@ -497,6 +498,7 @@ const slots = gifts.map((gift, i) => {
     return slot;
 });
 document.body.appendChild(inventoryBar);
+inventoryBar.hidden = true;
 
 
 // -- Gift cliking logic---
@@ -572,13 +574,24 @@ function swingCamera(fromCam, fromTarget, toCam, toTarget, e) {
   camera.updateMatrixWorld(); // so holdPoint below uses this frame's camera, not last frame's
 }
 
+// Screen position (ndcX, ndcY in -1..1) at `depth` in front of the camera -> a point in CAMERA space
+function screenToCamera(ndcX, ndcY, depth, out) {
+    const halfH = depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); // half the visible height at that depth
+    return out.set(ndcX * halfH * camera.aspect, ndcY * halfH, -depth);
+  }
 // The world-space point where the gift should float: `distance` in front of the camera, shifted left on desktop.
 function holdPoint(out) {
-  const d = FOCUS.distance;
-  const halfWidth = d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect; // half the screen width, at that depth
-  const x = camera.aspect < 1 ? 0 : FOCUS.screenX * halfWidth;
-  return camera.localToWorld(out.set(x, 0, -d)); // camera space: -z is straight ahead
-}
+    const x = camera.aspect < 1 ? 0 : FOCUS.screenX;
+    return camera.localToWorld(screenToCamera(x, 0, FOCUS.distance, out));
+  }
+  
+// an inventory slot: the slot's center on screen, in camera space (for camera children)
+function slotPoint(slot, out) {
+    const r = slot.getBoundingClientRect();
+    const ndcX = ((r.left + r.width / 2) / innerWidth) * 2 - 1;
+    const ndcY = -(((r.top + r.height / 2) / innerHeight) * 2 - 1);
+    return screenToCamera(ndcX, ndcY, SLOT_DEPTH, out);
+  }
 
 function focusGift(gift) {
   if (focus) return;
@@ -701,6 +714,23 @@ function revealGift(f) {
     g.position.copy(f.giftHome.pos);
     g.rotation.y = f.giftHome.rotY;
     f.phase = 'revealed';
+}
+
+function collectItem() {
+    const f = focus;
+    if (!f || f.phase !=="revealed" || !f.item) return;
+    const item = f.item, slot = slots[f.gift.userData.idex];
+
+    camera.attach(item); // reparent to camera without moving
+    flights.push({
+        item, slot, t:0,
+        fromPos: item.position.clone(), // this is in camera space methinks
+        fromQuat: item.quaternion.clone(),
+        fromScale: item.scale.x,
+        toScale: slotScale(slot, 2.5),
+    });
+
+    f.item = null; // stop 
 }
 
 const _hold = new THREE.Vector3();
