@@ -653,12 +653,6 @@ function revealGift(f) {
     g.position.copy(f.giftHome.pos);
     g.rotation.y = f.giftHome.rotY;
 
-    if (g.userData.item == 'casette') {
-        const item = buildCasette();
-        item.position.set(g.position.clone());
-        scene.add(item);
-    }
-
     f.phase = 'revealed';
 }
 
@@ -700,7 +694,13 @@ updaters.push((dt) => {
             revealGift(f);
         }
     } else if (f.phase == 'revealed') {
-        
+        const g = f.gift;
+        if (g.userData.item == 'casette') {
+            const item = buildCasette();
+            const pos = g.position.clone();
+            item.position.copy(pos);
+            scene.add(item);
+        }
     }
     else { // 'out'
         swingCamera(f.from.cam, f.from.target, f.home.cam, f.home.target, e);
