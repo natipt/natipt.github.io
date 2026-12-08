@@ -488,6 +488,11 @@ for (const [i, spec] of giftSpecs.entries()) {
     gifts.push(gift);
 };
 
+// shared bottom container (see .bottom-hud in soup.html): buttons above, inventory below
+const bottomHud = document.createElement('div');
+bottomHud.className = 'bottom-hud';
+document.body.appendChild(bottomHud);
+
 const inventoryBar = document.createElement('div');
 inventoryBar.className = 'inventory';
 const slots = gifts.map((gift, i) => {
@@ -497,7 +502,7 @@ const slots = gifts.map((gift, i) => {
     inventoryBar.appendChild(slot);
     return slot;
 });
-document.body.appendChild(inventoryBar);
+bottomHud.appendChild(inventoryBar);
 inventoryBar.hidden = true;
 
 
@@ -948,7 +953,7 @@ openButton.addEventListener('click', openGift);
 
 buttonRow.appendChild(closeButton);
 buttonRow.appendChild(openButton);
-document.body.appendChild(buttonRow);
+bottomHud.prepend(buttonRow); // first child = on top of the inventory row
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') unfocusGift(); });
 
 const canvas = renderer.domElement;

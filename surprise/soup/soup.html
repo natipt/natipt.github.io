@@ -8,10 +8,20 @@
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">   <style>
         html, body { margin: 0; height: 100vh; width: 100vw; overflow: hidden; } 
         canvas { display: block; height: 100vh; width: 100vw; top:0;}
-        .btn-row {
+        /* bottom of the screen: the button row stacked above the inventory row (grows upward, so they never overlap) */
+        .bottom-hud {
             position: fixed;
-            bottom:30px;
-            top: auto;
+            bottom: 16px;
+            left: 0;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            pointer-events: none;                 /* empty parts of the strip don't block orbiting */
+        }
+        .bottom-hud > * { pointer-events: auto; } /* the buttons and slots still get the mouse */
+        .btn-row {
             width: 100vw;
             display: flex;
             flex-direction: row;
@@ -91,8 +101,6 @@
             50% { opacity: 0; }
         }
         .inventory {
-            position: fixed;
-            bottom: 16px;
             width: 100vw;
             display: flex;
             justify-content: center;
