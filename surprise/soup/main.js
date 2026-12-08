@@ -459,12 +459,12 @@ import { createGift, wrappingPaper } from './gifts.js';
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 const giftSpecs = [
-    { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#e8394f', fg: '#f3e9d2' }, // cherry red   (was #a3122a)
-    { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a' }, // mint         (was #1e4d3a)
-    { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc' }, // sky blue     (was #2a3f7a)
-    { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e' }, // bright cream (was #f2ece0)
-    { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d' }, // butter yellow (was #d4a73a)
-    { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6' }, // raspberry    (was #7a1f4d)
+    { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#e8394f', fg: '#f3e9d2' }, 
+    { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a' },
+    { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc' }, 
+    { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e' }, 
+    { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d' },
+    { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6', item: 'casette' }, // WILL CONTAIN CASETTE
 ];
 
 const gifts = [];
@@ -482,6 +482,7 @@ for (const [i, spec] of giftSpecs.entries()) {
     gift.rotation.y = Math.random() * Math.PI;
     scene.add(gift);
     addOutlines(gift, new THREE.Color(spec.bg).multiplyScalar(0.1)); // darken the paper color for the outline
+    gift.userData.item = spec.item;
     // addOutlines(gift, '#0e313b');
     gifts.push(gift);
 };
@@ -631,6 +632,8 @@ function burstConfetti(origin) {
     }
 }
 
+import { buildCasette } from './items.js';
+
 function revealGift(f) {
     const g = f.gift;
 
@@ -649,6 +652,12 @@ function revealGift(f) {
 
     g.position.copy(f.giftHome.pos);
     g.rotation.y = f.giftHome.rotY;
+
+    if (g.userData.item == 'casette') {
+        const item = buildCasette();
+        item.position.set(g.position.clone());
+        scene.add(item);
+    }
 
     f.phase = 'revealed';
 }
