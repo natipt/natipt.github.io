@@ -1064,6 +1064,7 @@ function stopUsing() {
     u.fromPos = item.position.clone(); u.fromQuat = item.quaternion.clone(); u.fromScale = item.scale.x;
     u.toScale = slotScale(u.entry.slot, item.userData.width?.() ?? 2.5); // open or closed changes its size
     putBackButton.hidden = true;
+    pagePrompt.hidden = true;
 }
 
 updaters.push((dt) => {
@@ -1082,6 +1083,10 @@ updaters.push((dt) => {
     }else if (u.phase === 'held') {                          // still, no spin: read with the arrow keys
         readingPose(item.position, item.quaternion);
         putBackButton.hidden = false;
+        if (item === bookOfMimmy) {                     // page-turning instructions just above the book
+            pagePrompt.hidden = false;
+            placeUnder(pagePrompt, item, -0.55);        // negative drop = above its center (~half the book's height + a gap)
+        }
 
     } else if (u.phase === 'out') {                          // camera swings home, book flies back to its slot
         swingCamera(u.from.cam, u.from.target, u.home.cam, u.home.target, e);
@@ -1098,6 +1103,15 @@ updaters.push((dt) => {
         }
     }
 });
+
+// page-turning instructions shown above the book while you read it (same blinking pixel style as the item prompt)
+const pagePrompt = document.createElement('div');
+pagePrompt.className = 'item-prompt';
+pagePrompt.textContent = 'Press ← → to turn the page';
+pagePrompt.style.transform = 'translate(-50%, -100%)'; // placeUnder puts the TOP-center on the point; shift up so the BOTTOM sits there instead
+pagePrompt.style.color = '#fff6e4';                    // off-white: this one sits over the dark sky, not the snow
+pagePrompt.hidden = true;
+document.body.appendChild(pagePrompt);
 
 // "put it back" button (shown while you're using an item); Esc does the same
 const putBackButton = document.createElement('button');
