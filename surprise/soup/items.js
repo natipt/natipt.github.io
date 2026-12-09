@@ -312,3 +312,95 @@ export async function buildBook(urls, { W = 1.0, H = 1.3, coverColor = '#ff8fb1'
     };
     return book;
 }
+
+// ---------------------------------------------------------------------------
+// Game cartridge (Game Boy style)
+// ---------------------------------------------------------------------------
+// Front faces +z, centered on its origin. Sizes are a real cartridge (57 x 65 x 8 mm) scaled up 20x.
+// labelImage: your cover art (PNG/WebP). Until then a placeholder label with the title is drawn.
+
+// the placeholder label: title in the pixel font on a colored sticker
+async function placeholderLabel(title, w, h) {
+    await document.fonts.load('48px "Press Start 2P"'); // the font comes from Google Fonts: wait for it, or the canvas falls back to a default font
+    const cv = document.createElement('canvas');
+    cv.width = 1024; cv.height = Math.round(1024 * h / w);
+    const g = cv.getContext('2d');
+    g.fillStyle = '#ff6b9e'; g.fillRect(0, 0, cv.width, cv.height);           // sticker color
+    g.fillStyle = '#2a1f3d'; g.fillRect(40, 40, cv.width - 80, cv.height - 80); // dark "art" window
+    g.fillStyle = '#fff6e4';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '88px "Press Start 2P"';
+    const words = title.split(' ');
+    words.forEach((word, i) => g.fillText(word, cv.width / 2, cv.height / 2 + (i - (words.length - 1) / 2) * 130));
+    return cv;
+}
+
+export async function buildCartridge({ color = '#c9c7cc', labelImage = null, title = 'MIMSY BLASTR' } = {}) {
+    const W = 1.14, H = 1.3, D = 0.16;     // width, height, thickness
+    const cut = 0.14;                      // the classic cut-off top-right corner
+    const r = 0.06;                        // roundness of the other corners
+    const bevel = 0.035;                   // rounded (clay) edges front and back
+    const cart = new THREE.Group();
+    const plastic = toonMaterial({ color });
+
+    // --- Body: outline with the cut corner, extruded with a round bevel ---
+    const x0 = -W / 2 + bevel, x1 = W / 2 - bevel, y0 = -H / 2 + bevel, y1 = H / 2 - bevel; // drawn smaller: the bevel grows it back
+    const s = new THREE.Shape();
+    s.moveTo(x0 + r, y0);
+    s.lineTo(x1 - r, y0);       s.quadraticCurveTo(x1, y0, x1, y0 + r); // bottom-right corner (rounded)
+    s.lineTo(x1, y1 - cut);                                            // right side, up to the cut
+    s.lineTo(x1 - cut, y1);                                            // the diagonal cut corner
+    s.lineTo(x0 + r, y1);       s.quadraticCurveTo(x0, y1, x0, y1 - r); // top-left corner (rounded)
+    s.lineTo(x0, y0 + r);       s.quadraticCurveTo(x0, y0, x0 + r, y0); // bottom-left corner (rounded)
+    const bodyDepth = D - 2 * bevel;
+    const bodyGeo = new THREE.ExtrudeGeometry(s, { depth: bodyDepth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 8 });
+    bodyGeo.translate(0, 0, -bodyDepth / 2); // center it: front face at z = D/2, back at -D/2
+    cart.add(new THREE.Mesh(bodyGeo, plastic));
+
+    // --- Grip ridges across the top of the front ---
+    for (let i = 0; i < 4; i++) {
+        const ridge = new THREE.Mesh(clayBox(W * 0.62, 0.028, 0.04, 0.012, i, 0.002), plastic);
+        ridge.position.set(-0.05, H / 2 - 0.1 - i * 0.055, D / 2);
+        cart.add(ridge);
+    }
+
+    // --- Label (your art, or the placeholder) ---
+    let labelW = 0.9, labelH = 0.8;
+    let source;
+    if (labelImage) {
+        source = await loadImage(labelImage);
+        labelH = Math.min(labelW * source.height / source.width, 0.86); // follow the art's proportions
+        labelW = labelH * source.width / source.height;
+    } else {
+        source = await placeholderLabel(title, labelW, labelH);
+    }
+    const labelTex = new THREE.Texture(source);
+    labelTex.colorSpace = THREE.SRGBColorSpace;
+    labelTex.anisotropy = 4;
+    labelTex.needsUpdate = true;
+    const labelRamp = makeRamp(['#d8d5ea', '#eceaf6', '#f8f7fd', '#ffffff'], [0.45, 0.6, 0.84]); // pale shading: the art keeps its colors
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(labelW, labelH), toonMaterial({ map: labelTex }, labelRamp));
+    label.position.set(0, H / 2 - 0.36 - labelH / 2, D / 2 + 0.003); // under the ridges, just in front of the face
+    cart.add(label);
+
+    // --- Little embossed arrow under the label ---
+    const a = new THREE.Shape();
+    a.moveTo(-0.05, 0); a.lineTo(0.05, 0); a.lineTo(0, -0.06); // pointing down, into the console
+    const arrowGeo = new THREE.ExtrudeGeometry(a, { depth: 0.01, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 });
+    const arrow = new THREE.Mesh(arrowGeo, plastic);
+    arrow.position.set(0, label.position.y - labelH / 2 - 0.035, D / 2);
+    cart.add(arrow);
+
+    // --- Gold contacts along the bottom of the back ---
+    const contacts = new THREE.Mesh(clayBox(W * 0.72, 0.07, 0.02, 0.008, 7, 0.001), toonMaterial({ color: '#e8c15a' }));
+    contacts.position.set(0, -H / 2 + 0.08, -D / 2 - 0.004);
+    cart.add(contacts);
+
+    addOutlines(cart, mesh => mesh === label ? null : '#2a1f3d'); // ink outline on everything but the flat label
+
+    cart.userData = {
+        width: () => H,      // biggest side, for sizing it into an inventory slot
+        promptDrop: 0.45,    // how far below its center the "Press A" prompt goes (at the scale it's revealed at)
+    };
+    return cart;
+}

@@ -484,6 +484,7 @@ for (const [i, spec] of giftSpecs.entries()) {
     scene.add(gift);
     addOutlines(gift, new THREE.Color(spec.bg).multiplyScalar(0.1)); // darken the paper color for the outline
     gift.userData.item = spec.item;
+    gift.userData.w = spec.w;   // its width, so an opened gift knows how far to set its lid aside
     // addOutlines(gift, '#0e313b');
     gifts.push(gift);
 };
@@ -521,6 +522,7 @@ function pickGift(event) {
   if (!hits.length) return null;
   let o = hits[0].object; // hits are sorted nearest first
   while (o && !o.userData.isGift) o = o.parent; // climb from ribbon/lid/bow up to the gift Group
+  if (o?.userData.open) return null;            // opened gifts are just decoration now: no hover, no click
   return o;
 }
 
@@ -626,6 +628,7 @@ function unfocusGift() {
   f.rotFrom = f.gift.rotation.y;
   // its original angle, but the copy of it nearest where it is now (so it doesn't unwind 10 spins), minus `turns` spins back
   f.rotTo = home + (Math.round((f.rotFrom - home) / (Math.PI * 2)) - FOCUS.turns) * Math.PI * 2;
+  if (f.gift.userData.open) f.rotTo = f.rotFrom; // an opened gift is already sitting under the tree: don't spin it on the way back
   buttonRow.hidden = true;
   itemPrompt.hidden = true;
 }
@@ -729,6 +732,14 @@ function revealGift(f) {
 
     g.position.copy(f.giftHome.pos);
     g.rotation.y = f.giftHome.rotY;
+
+    // it's been opened: the lid comes off and sits on the ground beside the box. This happens while the camera is
+    // looking at the item, so when it swings back the box under the tree is already open.
+    g.userData.open = true;
+    const hinge = g.userData.hinge;          // the lid's group (pivot at the lid's back edge; the lid hangs off it in +z)
+    hinge.position.set(g.userData.w * 1.1 + 0.08, 0, hinge.position.z); // to the right of the box, down on the ground
+    hinge.rotation.y = 0.35;                 // turned a bit, like it was tossed there
+
     f.phase = 'revealed';
 }
 
@@ -1122,3 +1133,14 @@ putBackButton.hidden = true;
 putBackButton.addEventListener('click', stopUsing);
 bottomHud.prepend(putBackButton);             // in the bottom stack, above the inventory row
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') stopUsing(); });
+
+// ---------------------------------------------------------------------------
+// TEMP: cartridge draft. Remove once it's in the red mimsy gift.
+// ---------------------------------------------------------------------------
+import { buildCartridge } from './items.js';
+const draftCart = await buildCartridge(); // try: buildCartridge({ color: '#e8394f' }), or { labelImage: 'mimsyblastr.png' } when your art is ready
+draftCart.position.set(3.3, 2.6, 4.9);    // in front of the starting camera
+draftCart.lookAt(camera.position);        // front (label) faces the camera
+scene.add(draftCart);
+// controls.target.copy(draftCart.position); controls.update(); // TEMP: uncomment to orbit around it while tweaking
+window.draftCart = draftCart;             // TEMP: poke at it in the console
