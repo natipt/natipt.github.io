@@ -122,3 +122,187 @@ export function buildMixtape(h = 1.5, w = 2.5, d = 0.4, pos) {
     return mixtape;
 }
 
+
+// ---------------------------------------------------------------------------
+// Book: rigid page flips
+// ---------------------------------------------------------------------------
+// Lies open in its own space: the spine runs along y at x = 0, the pages lie in the x-y plane facing +z
+// (so after book.lookAt(camera.position) you look straight down at the pages).
+// Each "leaf" is one sheet hinged at the spine, with a drawing on each side. Turning a leaf rotates it
+// around the spine (rotation.y 0 -> -PI), like the gift lids' hinge.
+// Spread k shows drawing 2k-1 on the left and drawing 2k on the right.
+
+function loadImage(url) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = url;
+    });
+}
+
+// A drawing centered on a page-shaped sheet of paper: keeps the drawing's own proportions, adds margins,
+// and paints a thin ink border (thin pages can't get the 3D outline). url = null gives a blank page.
+async function pageTexture(url, aspect, paper = '#fffaf0') {
+    const cv = document.createElement('canvas');
+    cv.height = 1024;
+    cv.width = Math.round(1024 * aspect);
+    const g = cv.getContext('2d');
+    g.fillStyle = paper;
+    g.fillRect(0, 0, cv.width, cv.height);
+    if (url) {
+        const img = await loadImage(url);
+        // scalle image to 100% of page
+        const fit = Math.min(cv.width / img.width, cv.height / img.height);
+        const w = img.width * fit, h = img.height * fit;
+        g.drawImage(img, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
+    }
+    g.strokeStyle = '#2a1f3d';
+    g.lineWidth = 12;
+    g.strokeRect(6, 6, cv.width - 12, cv.height - 12);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4; // stays sharp when the book is tilted
+    return tex;
+}
+
+const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+
+// urls: the drawings in reading order. Returns a Group with userData.next(), .prev(), .update(dt).
+// coverImage: optional transparent PNG drawn on the outside of the front cover (the cover color shows through)
+export async function buildBook(urls, { W = 1.0, H = 1.3, coverColor = '#ff8fb1', coverImage = null, turnTime = 0.7 } = {}) {
+    const book = new THREE.Group();
+
+    // --- Covers + spine (chunky clay, with outlines) ---
+    const coverMat = toonMaterial({ color: coverColor });
+    const coverT = 0.06, m = 0.05;             // cover thickness, how far the cover sticks out past the pages
+    // back cover: fixed, lying under the right-hand pages
+    const backCover = new THREE.Mesh(clayBox(W + m, H + 2 * m, coverT, 0.025, 1, 0.003), coverMat);
+    backCover.position.set((W + m) / 2, 0, -coverT / 2 - 0.01); // top surface just under the pages
+    book.add(backCover);
+    // front cover: on its own hinge at the spine (like a page). rotation.y = 0 -> open, lying on the left;
+    // rotation.y = PI -> closed, flipped over on top of the pages (its outside facing up)
+    const frontCover = new THREE.Group();
+    const frontCoverMesh = new THREE.Mesh(clayBox(W + m, H + 2 * m, coverT, 0.025, -1, 0.003), coverMat);
+    frontCoverMesh.position.set(-(W + m) / 2, 0, -coverT / 2 - 0.01);
+    frontCover.add(frontCoverMesh);
+    book.add(frontCover);
+    // spine: a strip along the left edge joining the two covers. Built 1 unit deep, then stretched in z every frame
+    // (layoutSpine) to reach from the back cover up to wherever the front cover's hinge edge is.
+    const spineW = 0.05;
+    const spine = new THREE.Mesh(clayBox(spineW, H + 2 * m, 1, 0.02, 9, 0.003), coverMat);
+    spine.position.x = -spineW / 2 + 0.01;   // just outside the covers' left edges (overlapping a hair, no seam)
+    book.add(spine);
+    addOutlines(book, '#2a1f3d'); // done before the pages are added, so only the covers get outlines
+
+    // --- Cover art: a transparent PNG laid on the front cover's outside face (added after the outlines, so it gets none) ---
+    if (coverImage) {
+        const img = await loadImage(coverImage);
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;                    // a Texture made from an already-loaded image needs this once
+        const cw = W + m, ch = H + 2 * m;          // the cover's size
+        const fit = Math.min(cw / img.width, ch / img.height); // as big as fits, keeping the PNG's proportions
+        const art = new THREE.Mesh(
+            new THREE.PlaneGeometry(img.width * fit, img.height * fit),
+            toonMaterial({ map: tex, transparent: true }), // same lighting as the cover, so it looks printed on
+        );
+        art.rotation.y = Math.PI;                  // face the cover's outside (its -z side), which faces up once it's closed
+        art.position.z = -coverT / 2 - 0.006;      // just off that surface (clear of the clay lumps)
+        frontCoverMesh.add(art);
+    }
+
+    // --- Leaves ---
+    const leafCount = Math.ceil(urls.length / 2);
+    const textures = await Promise.all(
+        Array.from({ length: leafCount * 2 }, (_, i) => pageTexture(urls[i] ?? null, W / H)), // odd count -> last back is blank
+    );
+    const paperRamp = makeRamp(['#d8d5ea', '#eceaf6', '#f8f7fd', '#ffffff'], [0.45, 0.6, 0.84]); // white paper, pale shading
+
+    const frontGeo = new THREE.PlaneGeometry(W, H);
+    frontGeo.translate(W / 2, 0, 0);           // the sheet spans x = 0..W, so it hinges at the spine (x = 0)
+    const backGeo = frontGeo.clone();          // seen from behind, a texture is mirrored, so flip the back's u
+    const uv = backGeo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+
+    const leaves = [];
+    for (let i = 0; i < leafCount; i++) {
+        const pivot = new THREE.Group();       // rotate this to turn the page
+        pivot.add(
+            new THREE.Mesh(frontGeo, toonMaterial({ map: textures[2 * i],     side: THREE.FrontSide }, paperRamp)),
+            new THREE.Mesh(backGeo,  toonMaterial({ map: textures[2 * i + 1], side: THREE.BackSide },  paperRamp)),
+        );
+        book.add(pivot);
+        leaves.push(pivot);
+    }
+
+    // --- Page turning ---
+    const gap = 0.004;   // stacked leaves sit this far apart so they don't flicker (z-fight)
+    let turned = 0;      // how many leaves are on the left side
+    let closed = true;   // the book starts closed
+    let anim = null;     // the leaf (or cover) currently turning: { leaf, from, to, t, z }
+
+    // put every leaf that isn't turning where it belongs; the top of each stack is the leaf nearest the open spread
+    function pose() {
+        leaves.forEach((leaf, i) => {
+            if (anim && leaf === anim.leaf) return;
+            const isTurned = i < turned;
+            leaf.rotation.y = isTurned ? -Math.PI : 0;
+            leaf.position.z = (isTurned ? i + 1 : leafCount - i) * gap;
+        });
+        if (!(anim && anim.leaf === frontCover)) {
+            frontCover.rotation.y = closed ? Math.PI : 0;
+            frontCover.position.z = closed ? (leafCount + 1) * gap : 0; // closed: just above the top page
+        }
+    }
+    // stretch the spine from the back cover's bottom to the top of the front cover's hinge edge
+    const coverBottom = -coverT - 0.01, coverTop = -0.01; // the covers' faces, in their own (unrotated) space
+    function layoutSpine() {
+        const c = Math.cos(frontCover.rotation.y), pz = frontCover.position.z;
+        const edgeTop = Math.max(coverBottom * c, coverTop * c) + pz;  // where the front cover's hinge edge reaches now
+        const top = Math.max(coverTop - 0.005, edgeTop - 0.005);      // a hair below the cover surfaces (no flicker)
+        const bottom = coverBottom + 0.005;
+        spine.scale.z = top - bottom;
+        spine.position.z = (top + bottom) / 2;
+    }
+
+    pose();
+    layoutSpine();
+
+    book.userData = {
+        leafCount,
+        get spread() { return turned; },
+        get closed() { return closed; },
+        next() {                                     // open the cover, or turn the right page over to the left
+            if (anim) return;
+            if (closed) {
+                closed = false;
+                anim = { leaf: frontCover, from: Math.PI, to: 0, t: 0, z: (leafCount + 2) * gap };
+                return;
+            }
+            if (turned >= leafCount) return;
+            anim = { leaf: leaves[turned], from: 0, to: -Math.PI, t: 0, z: (leafCount + 1) * gap };
+            turned++;
+        },
+        prev() {                                     // turn the left page back, or close the cover on the first spread
+            if (anim || closed) return;
+            if (turned === 0) {
+                closed = true;
+                anim = { leaf: frontCover, from: 0, to: Math.PI, t: 0, z: (leafCount + 2) * gap };
+                return;
+            }
+            turned--;
+            anim = { leaf: leaves[turned], from: -Math.PI, to: 0, t: 0, z: (leafCount + 1) * gap };
+        },
+        update(dt) {
+            if (!anim) return;
+            anim.t = Math.min(anim.t + dt / turnTime, 1);
+            anim.leaf.rotation.y = anim.from + (anim.to - anim.from) * easeInOut(anim.t); // -PI/2 = standing straight up
+            anim.leaf.position.z = anim.z;                                               // above both stacks while turning
+            if (anim.t === 1) { anim = null; pose(); }
+            layoutSpine();
+        },
+    };
+    return book;
+}

@@ -973,3 +973,22 @@ canvas.addEventListener('pointerup', (e) => {
   const gift = pickGift(e);
   if (gift && !focus) focusGift(gift);
 });
+
+
+
+
+// ---------------------------------------------------------------------------
+// TEMP: book test. Arrow keys flip pages. Remove once the book is hooked into a gift.
+// ---------------------------------------------------------------------------
+import { buildBook } from './items.js';
+const testBook = await buildBook(['mimmy1.png', 'mimmy2.png', 'mimmy3.png', 'mimmy4.png'], { coverImage: 'mimmybook.png' }); // placeholder drawings
+testBook.position.set(3.3, 2.6, 4.9);   // in front of the starting camera
+testBook.lookAt(camera.position);       // pages face the camera
+testBook.rotateX(-0.35);                // tilt the top away, like a book lying on a lectern
+scene.add(testBook);
+updaters.push((dt) => testBook.userData.update(dt));
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') testBook.userData.next();
+    if (e.key === 'ArrowLeft') testBook.userData.prev();
+});
+window.testBook = testBook; // TEMP: testBook.userData.next() in the console
