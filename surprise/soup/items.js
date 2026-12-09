@@ -172,6 +172,8 @@ const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 // coverImage: optional transparent PNG drawn on the outside of the front cover (the cover color shows through)
 export async function buildBook(urls, { W = 1.0, H = 1.3, coverColor = '#ff8fb1', coverImage = null, turnTime = 0.7 } = {}) {
     const book = new THREE.Group();
+    const content = new THREE.Group(); // everything goes in here; it slides so the book stays centered (see layoutSpine)
+    book.add(content);
 
     // --- Covers + spine (chunky clay, with outlines) ---
     const coverMat = toonMaterial({ color: coverColor });
@@ -179,20 +181,20 @@ export async function buildBook(urls, { W = 1.0, H = 1.3, coverColor = '#ff8fb1'
     // back cover: fixed, lying under the right-hand pages
     const backCover = new THREE.Mesh(clayBox(W + m, H + 2 * m, coverT, 0.025, 1, 0.003), coverMat);
     backCover.position.set((W + m) / 2, 0, -coverT / 2 - 0.01); // top surface just under the pages
-    book.add(backCover);
+    content.add(backCover);
     // front cover: on its own hinge at the spine (like a page). rotation.y = 0 -> open, lying on the left;
     // rotation.y = PI -> closed, flipped over on top of the pages (its outside facing up)
     const frontCover = new THREE.Group();
     const frontCoverMesh = new THREE.Mesh(clayBox(W + m, H + 2 * m, coverT, 0.025, -1, 0.003), coverMat);
     frontCoverMesh.position.set(-(W + m) / 2, 0, -coverT / 2 - 0.01);
     frontCover.add(frontCoverMesh);
-    book.add(frontCover);
+    content.add(frontCover);
     // spine: a strip along the left edge joining the two covers. Built 1 unit deep, then stretched in z every frame
     // (layoutSpine) to reach from the back cover up to wherever the front cover's hinge edge is.
     const spineW = 0.05;
     const spine = new THREE.Mesh(clayBox(spineW, H + 2 * m, 1, 0.02, 9, 0.003), coverMat);
     spine.position.x = -spineW / 2 + 0.01;   // just outside the covers' left edges (overlapping a hair, no seam)
-    book.add(spine);
+    content.add(spine);
     addOutlines(book, '#2a1f3d'); // done before the pages are added, so only the covers get outlines
 
     // --- Cover art: a transparent PNG laid on the front cover's outside face (added after the outlines, so it gets none) ---
@@ -233,7 +235,7 @@ export async function buildBook(urls, { W = 1.0, H = 1.3, coverColor = '#ff8fb1'
             new THREE.Mesh(frontGeo, toonMaterial({ map: textures[2 * i],     side: THREE.FrontSide }, paperRamp)),
             new THREE.Mesh(backGeo,  toonMaterial({ map: textures[2 * i + 1], side: THREE.BackSide },  paperRamp)),
         );
-        book.add(pivot);
+        content.add(pivot);
         leaves.push(pivot);
     }
 
@@ -265,6 +267,10 @@ export async function buildBook(urls, { W = 1.0, H = 1.3, coverColor = '#ff8fb1'
         const bottom = coverBottom + 0.005;
         spine.scale.z = top - bottom;
         spine.position.z = (top + bottom) / 2;
+
+        // keep the book centered on its origin: closed -> the cover's middle, open -> the spine
+        const open = 1 - frontCover.rotation.y / Math.PI;     // 0 closed .. 1 open
+        content.position.x = -(1 - open) * (W + m) / 2;
     }
 
     pose();

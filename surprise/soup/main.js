@@ -462,7 +462,7 @@ const maxAniso = renderer.capabilities.getMaxAnisotropy();
 const giftSpecs = [
     { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#e8394f', fg: '#f3e9d2' }, 
     { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a' },
-    { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc' }, 
+    { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc', item: 'the book of mimmy' }, // WILL CONTAIN THE BOOK
     { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e' }, 
     { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d' },
     { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6', item: 'mixtape' }, // WILL CONTAIN THE MIXTAPE
@@ -707,8 +707,19 @@ function revealGift(f) {
         f.item.lookAt(camera.position);        // turn its +z (the label side) toward the camera
         f.item.scale.setScalar(0.25);
         scene.add(f.item);
+    } else if (g.userData.item === 'the book of mimmy') {
+        f.item = bookOfMimmy;                  // built at startup (its drawings take a moment to load)
+        f.item.position.copy(burstPos);
+        f.item.lookAt(camera.position);        // cover faces the camera
+        f.item.rotateX(-0.5);                  // tip the top away, like on a lectern: faces up toward the high moon, so it's fully lit
+                                               // (-0.35 lands just under the lit band, since the book floats left, slightly away from the moon)
+        f.item.scale.setScalar(0.6);
+        scene.add(f.item);
+    }
+    if (f.item) {
         // innerHTML (not textContent) so the item name can be wrapped in a span; styled green by .item-name in soup.html
-        itemPrompt.innerHTML = `Press A to add <span class="item-name">${g.userData.item}</span> to Inventory`;
+        itemPrompt.innerHTML = `Press A to add <span class="item-name">${g.userData.item}</span> to Inventory`
+            + (f.item.userData.pages ? '<br>← → to turn the pages' : '');
         itemPrompt.hidden = false;
     }
 
@@ -813,11 +824,11 @@ function collectItem() {
     // Its own outline material (normal color/width for now), so the landing can fade it to pink smoothly.
     const outline = ownOutline(item, { silhouette: true });
     flights.push({
-        item, slot, t:0, outline, glow: 0, spin: 0, hoverK: 0,
+        item, slot, t:0, outline, glow: 0, join: 0, hoverK: 0,
         fromPos: item.position.clone(), // this is in camera space methinks
         fromQuat: item.quaternion.clone(),
         fromScale: item.scale.x,
-        toScale: slotScale(slot, 2.5),
+        toScale: slotScale(slot, item.userData.width?.() ?? 2.5), // the item's unscaled width (the mixtape is 2.5)
     });
 
     f.item = null; // stop spinnies
@@ -833,7 +844,11 @@ const INV_PINK = new THREE.Color('#ff3fa4');
 const INV_HOVER = { scale: 1.15, tilt: 0.25 }; // hovered: 15% bigger, tilted 0.25 rad (~14°) to the left
 const _spinQ = new THREE.Quaternion(), _hoverQ = new THREE.Quaternion();
 const _yAxis = new THREE.Vector3(0, 1, 0), _zAxis = new THREE.Vector3(0, 0, 1); // z points at you, so + = counter-clockwise = leaning left
+const _sharedQ = new THREE.Quaternion();
+let invSpin = 0; // ONE spin angle for the whole inventory, so every item faces front at the same moment
 updaters.push((dt) => {
+  invSpin += dt * 0.6;                       // ~one turn every 10 s
+  _sharedQ.setFromAxisAngle(_yAxis, invSpin);
   for (const fl of flights) {
     slotPoint(fl.slot, _slotPos);
     if (!fl.landed) {
@@ -860,8 +875,10 @@ updaters.push((dt) => {
       const target = fl.slot.matches(':hover') ? 1 : 0;
       fl.hoverK += (target - fl.hoverK) * (1 - Math.exp(-dt * 12)); // smooth, same speed at any frame rate
 
-      fl.spin += dt * 0.6 * (1 - fl.hoverK);   // idle spin (pauses while hovered)
-      _spinQ.setFromAxisAngle(_yAxis, fl.spin);
+      // join the shared spin: a new item lands facing front, then blends into the shared rotation over ~0.6 s
+      // (snapping straight to the shared angle would make it jump)
+      fl.join = Math.min(fl.join + dt / 0.6, 1);
+      _spinQ.slerpQuaternions(_identity, _sharedQ, ease(fl.join));
       _hoverQ.setFromAxisAngle(_zAxis, INV_HOVER.tilt);
       fl.item.quaternion.slerpQuaternions(_spinQ, _hoverQ, fl.hoverK); // spinning <-> facing forward, tilted
       fl.item.scale.setScalar(fl.toScale * lerp(1, INV_HOVER.scale, fl.hoverK));
@@ -909,8 +926,8 @@ updaters.push((dt) => {
             revealGift(f);
         }
     } else if (f.phase == 'revealed') {
-        if (f.item) f.item.rotateY(dt * 0.6); // slow spin on its own up axis: ~one turn every 10 s
-        if (f.item) placeUnder(itemPrompt, f.item, 0.3); // 0.3 ≈ half the scaled cassette's height + a gap
+        if (f.item && f.item.userData.spins !== false) f.item.rotateY(dt * 0.6); // slow spin: ~one turn every 10 s (set userData.spins = false on an item to keep it still)
+        if (f.item) placeUnder(itemPrompt, f.item, f.item.userData.promptDrop ?? 0.3); // ≈ half the item's height + a gap
         // const g = f.gift;
         // if (g.userData.item == 'casette') {
         //     const item = buildCasette();
@@ -978,17 +995,18 @@ canvas.addEventListener('pointerup', (e) => {
 
 
 // ---------------------------------------------------------------------------
-// TEMP: book test. Arrow keys flip pages. Remove once the book is hooked into a gift.
+// The Book of Mimmy: built once at startup, shown when the blue plaid gift bursts (see revealGift)
 // ---------------------------------------------------------------------------
 import { buildBook } from './items.js';
-const testBook = await buildBook(['mimmy1.png', 'mimmy2.png', 'mimmy3.png', 'mimmy4.png'], { coverImage: 'mimmybook.png' }); // placeholder drawings
-testBook.position.set(3.3, 2.6, 4.9);   // in front of the starting camera
-testBook.lookAt(camera.position);       // pages face the camera
-testBook.rotateX(-0.35);                // tilt the top away, like a book lying on a lectern
-scene.add(testBook);
-updaters.push((dt) => testBook.userData.update(dt));
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight') testBook.userData.next();
-    if (e.key === 'ArrowLeft') testBook.userData.prev();
+const bookOfMimmy = await buildBook(['mimmy1.png', 'mimmy2.png', 'mimmy3.png', 'mimmy4.png'], { coverImage: 'mimmybook.png' });
+Object.assign(bookOfMimmy.userData, {
+    pages: true,                                      // the reveal prompt adds the arrow-key hint
+    promptDrop: 0.55,                                 // the prompt goes this far below its center (it's taller than the mixtape)
+    width: () => (bookOfMimmy.userData.closed ? 1.4 : 2.2), // unscaled size of its biggest side (closed it's taller than wide), for sizing it into an inventory slot
 });
-window.testBook = testBook; // TEMP: testBook.userData.next() in the console
+updaters.push((dt) => bookOfMimmy.userData.update(dt)); // animates page turns
+window.addEventListener('keydown', (e) => {
+    if (focus?.phase !== 'revealed' || focus.item !== bookOfMimmy) return; // only while it's out of its gift
+    if (e.key === 'ArrowRight') bookOfMimmy.userData.next();
+    if (e.key === 'ArrowLeft') bookOfMimmy.userData.prev();
+});
