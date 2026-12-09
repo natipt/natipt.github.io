@@ -810,14 +810,10 @@ function placeSlotBoxes() {
     setRect(L.lightLeft,  s,  ih, -iw / 2 + s / 2, 0);
     setRect(L.darkRight,  s,  ih, iw / 2 - s / 2, 0);   // full height, so it covers the light band at the top-right
     setRect(L.darkBottom, iw, s,  0, -ih / 2 + s / 2);  // full width, covers the light band at the bottom-left
-
-    slot.addEventListener('click', () => {
-        const entry = inventory.find(f => f.slot === slot); // which item lives in this slot?
-        if (!entry || !entry.landed || focus) return;        // empty slot, still flying in, or a gift is open
-        useItem(entry);
-    });
   });
 }
+
+
 updaters.push(() => placeSlotBoxes()); // every frame: follows resizes and the bar showing/hiding
 const inventory = []; // every collected item: { item, slot, name, landed, hoverK, ... } (one entry per filled slot)
 function collectItem() {
@@ -858,6 +854,7 @@ updaters.push((dt) => {
   invSpin += dt * 0.6;                       // ~one turn every 10 s
   _sharedQ.setFromAxisAngle(_yAxis, invSpin);
   for (const entry of inventory) {
+    if (entry.using) continue; // do not rotate it if its in use
     slotPoint(entry.slot, _slotPos);
     if (!entry.landed) {
       // flying: blend from where it was to its slot
@@ -995,7 +992,7 @@ canvas.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.cli
 canvas.addEventListener('pointerup', (e) => {
   if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return; // it was a drag not a click
   const gift = pickGift(e);
-  if (gift && !focus) focusGift(gift);
+  if (gift && !focus && !using) focusGift(gift); // not while a gift or an inventory item is out
 });
 
 
@@ -1013,48 +1010,101 @@ Object.assign(bookOfMimmy.userData, {
 });
 updaters.push((dt) => bookOfMimmy.userData.update(dt)); // animates page turns
 window.addEventListener('keydown', (e) => {
-    if (focus?.phase !== 'revealed' || focus.item !== bookOfMimmy) return; // only while it's out of its gift
+    // const revealed = focus?.phase === 'revealed' && focus.item === bookOfMimmy;  // just came out of its gift
+    const reading  = using?.phase === 'held' && using.entry.item === bookOfMimmy; // clicked from the inventory
+    if (!reading) return;                                            // any other time: arrows do nothing
     if (e.key === 'ArrowRight') bookOfMimmy.userData.next();
     if (e.key === 'ArrowLeft') bookOfMimmy.userData.prev();
 });
 
 
-// inventory use handlers 
+// inventory use handlers  -------------
+
+slots.forEach((slot) => {
+    slot.addEventListener('click', () => {
+        const entry = inventory.find(e => e.slot === slot);
+        if (!entry || !entry.landed || focus || using) return;
+        useItem(entry);
+    });
+});
+
 let using = null;
-const _dummy = new THREE.Object3d(), _readPos = new THREE.Vector3(), _readQuat = new THREE.Quaternion();
+const _dummy = new THREE.Object3D(), _readPos = new THREE.Vector3(), _readQuat = new THREE.Quaternion();
 
 // where mimmy book sits while were reading it 
-function readingPose(outPost, outQuat) {
+function readingPose(outPos, outQuat) {
     holdPoint(outPos);
     _dummy.position.copy(outPos);
     _dummy.lookAt(camera.position);
-    _dummy.rotateX(-0.5);
-    _dummy.rotateY(-0.35);
+    _dummy.rotateX(-0.4);
+    _dummy.rotateY(-0.25);
+    outQuat.copy(_dummy.quaternion);
 }
 
 function useItem(entry) {
-    if (using || entry.item !== 'the book of mimmy') return;
+    if (using || entry.name !== 'the book of mimmy') return;
+    const item = entry.item; 
+    scene.attach(item); // out of camera space and into world space
+    entry.using = true;
     const view = { cam: camera.position.clone(), target: controls.target.clone() };
     using = {
-        f, phase: 'in', t: 0,
-        home: view,          
-        from: view,
+        entry, phase: 'in', t: 0,
+        home: view, from: view,
+        fromPos: item.position.clone(), fromQuat: item.quaternion.clone(), fromScale: item.scale.x,
     };
-    controls.enabled = false;     
+    controls.enabled = false;
+}
+
+function stopUsing() {
+    if (!using || using.phase !== 'held') return;
+    const u = using, item = u.entry.item;
+    camera.attach(item);  // back into camera space for the trip to its slot (it rides along with the camera swing)
+    u.phase = 'out'; u.t = 0;
+    u.from = { cam: camera.position.clone(), target: controls.target.clone() };
+    u.fromPos = item.position.clone(); u.fromQuat = item.quaternion.clone(); u.fromScale = item.scale.x;
+    u.toScale = slotScale(u.entry.slot, item.userData.width?.() ?? 2.5); // open or closed changes its size
+    putBackButton.hidden = true;
 }
 
 updaters.push((dt) => {
     if (!using) return;
-    const u = using, f = u.f;
+    const u = using, item = u.entry.item;
     u.t = Math.min(u.t + dt / FOCUS.duration, 1);
     const e = ease(u.t);
 
     if (u.phase === 'in') {
-        if (f.item === 'the book of mimmy') {
             swingCamera(u.from.cam, u.from.target, FOCUS.camera, FOCUS.target, e);
-            holdPoint(_hold);
-            f.item.position.lerpVectors(f.giftFrom, _hold, e);
-            if (f.t === 1) f.phase = 'held';
+            readingPose(_readPos, _readQuat);
+            item.position.lerpVectors(u.fromPos, _readPos, e);
+            item.quaternion.slerpQuaternions(u.fromQuat, _readQuat, e);
+            item.scale.setScalar(lerp(u.fromScale, 0.6, e));      // 0.6 = the size it had out of its gift
+            if (u.t === 1) u.phase = 'held';
+    }else if (u.phase === 'held') {                          // still, no spin: read with the arrow keys
+        readingPose(item.position, item.quaternion);
+        putBackButton.hidden = false;
+
+    } else if (u.phase === 'out') {                          // camera swings home, book flies back to its slot
+        swingCamera(u.from.cam, u.from.target, u.home.cam, u.home.target, e);
+        slotPoint(u.entry.slot, _slotPos);                  // camera space: the book is a camera child again
+        item.position.lerpVectors(u.fromPos, _slotPos, e);
+        item.quaternion.slerpQuaternions(u.fromQuat, _identity, e); // facing front, like it sits in its slot
+        item.scale.setScalar(lerp(u.fromScale, u.toScale, e));
+        if (u.t === 1) {                                    // back in its box: hand it back to the inventory updater
+            u.entry.using = false;
+            u.entry.join = 0;                               // blends back into the shared spin instead of snapping
+            u.entry.toScale = u.toScale;
+            using = null;
+            controls.enabled = true;
         }
     }
 });
+
+// "put it back" button (shown while you're using an item); Esc does the same
+const putBackButton = document.createElement('button');
+putBackButton.className = 'retro-btn retro-btn-pink';
+putBackButton.textContent = 'put it back';
+putBackButton.setAttribute('aria-label', 'Put it back in the inventory');
+putBackButton.hidden = true;
+putBackButton.addEventListener('click', stopUsing);
+bottomHud.prepend(putBackButton);             // in the bottom stack, above the inventory row
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') stopUsing(); });
