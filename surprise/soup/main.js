@@ -551,11 +551,11 @@ updaters.push((dt) => {
 
 // -- Gift focus: click a gift -> camera swings over, gift flies up to the screen spinning --
 const FOCUS = {
-  camera: new THREE.Vector3(10.3, 2.49, 5.39), // where the camera goes
-  target: new THREE.Vector3(-5, 1.6, 3),       // where it looks
+  camera: new THREE.Vector3(13.26, 2.66, 5.85), // where the camera goes (3 units further back than the view you picked, so the tree looks smaller)
+  target: new THREE.Vector3(-5.25, 1.6, 4.58),   // where it looks (turned slightly left, so the tree sits a touch further right)
   duration: 1.2,  // seconds for the swing in (and back out)
   distance: 2.2,  // how far in front of the camera the gift floats (smaller = bigger on screen)
-  screenX: -0.4,  // desktop: -1 = left edge, 0 = center, 1 = right edge. Phones (tall screens) always center.
+  screenX: 0,     // where the gift floats across the screen: -1 = left edge, 0 = center, 1 = right edge (phones always center)
   turns: 2,       // full spins during the flight
   idleSpin: 0.6,  // radians per second while it floats
 };
@@ -711,15 +711,16 @@ function revealGift(f) {
         f.item = bookOfMimmy;                  // built at startup (its drawings take a moment to load)
         f.item.position.copy(burstPos);
         f.item.lookAt(camera.position);        // cover faces the camera
-        f.item.rotateX(-0.5);                  // tip the top away, like on a lectern: faces up toward the high moon, so it's fully lit
-                                               // (-0.35 lands just under the lit band, since the book floats left, slightly away from the moon)
+        f.item.rotateX(-0.5);                  // tip the top away, like on a lectern: faces up toward the high moon
+        f.item.rotateY(-0.35);                 // and start turned ~20° toward the moon, so the cover begins in the fully lit band
+                                               // (measured: c = 0.90; facing straight on it's 0.82, just under the 0.84 step -> lavender)
         f.item.scale.setScalar(0.6);
         scene.add(f.item);
     }
     if (f.item) {
         // innerHTML (not textContent) so the item name can be wrapped in a span; styled green by .item-name in soup.html
-        itemPrompt.innerHTML = `Press A to add <span class="item-name">${g.userData.item}</span> to Inventory`
-            + (f.item.userData.pages ? '<br>← → to turn the pages' : '');
+        itemPrompt.innerHTML = `Press A to add <span class="item-name">${g.userData.item}</span> to Inventory`;
+            // + (f.item.userData.pages ? '<br>← → to turn the pages' : '');
         itemPrompt.hidden = false;
     }
 
@@ -809,10 +810,16 @@ function placeSlotBoxes() {
     setRect(L.lightLeft,  s,  ih, -iw / 2 + s / 2, 0);
     setRect(L.darkRight,  s,  ih, iw / 2 - s / 2, 0);   // full height, so it covers the light band at the top-right
     setRect(L.darkBottom, iw, s,  0, -ih / 2 + s / 2);  // full width, covers the light band at the bottom-left
+
+    slot.addEventListener('click', () => {
+        const entry = inventory.find(f => f.slot === slot); // which item lives in this slot?
+        if (!entry || !entry.landed || focus) return;        // empty slot, still flying in, or a gift is open
+        useItem(entry);
+    });
   });
 }
 updaters.push(() => placeSlotBoxes()); // every frame: follows resizes and the bar showing/hiding
-const flights = [];
+const inventory = []; // every collected item: { item, slot, name, landed, hoverK, ... } (one entry per filled slot)
 function collectItem() {
     const f = focus;
     if (!f || f.phase !=="revealed" || !f.item) return;
@@ -823,8 +830,9 @@ function collectItem() {
     // draw it after the slot boxes for the whole flight (not just once it lands), so it never slips behind them.
     // Its own outline material (normal color/width for now), so the landing can fade it to pink smoothly.
     const outline = ownOutline(item, { silhouette: true });
-    flights.push({
+    inventory.push({
         item, slot, t:0, outline, glow: 0, join: 0, hoverK: 0,
+        name: f.gift.userData.item,
         fromPos: item.position.clone(), // this is in camera space methinks
         fromQuat: item.quaternion.clone(),
         fromScale: item.scale.x,
@@ -849,40 +857,40 @@ let invSpin = 0; // ONE spin angle for the whole inventory, so every item faces 
 updaters.push((dt) => {
   invSpin += dt * 0.6;                       // ~one turn every 10 s
   _sharedQ.setFromAxisAngle(_yAxis, invSpin);
-  for (const fl of flights) {
-    slotPoint(fl.slot, _slotPos);
-    if (!fl.landed) {
+  for (const entry of inventory) {
+    slotPoint(entry.slot, _slotPos);
+    if (!entry.landed) {
       // flying: blend from where it was to its slot
-      fl.t = Math.min(fl.t + dt / 0.9, 1);   // 0.9 s flight
-      const e = ease(fl.t);
-      fl.item.position.lerpVectors(fl.fromPos, _slotPos, e);
-      fl.item.quaternion.slerpQuaternions(fl.fromQuat, _identity, e); // identity in camera space = facing you
-      fl.item.scale.setScalar(lerp(fl.fromScale, fl.toScale, e));
-      if (fl.t === 1) {
-        fl.landed = true;
-        fl.outlineFrom = fl.outline.uniforms.uColor.value.clone(); // the pink fades in from this
+      entry.t = Math.min(entry.t + dt / 0.9, 1);   // 0.9 s flight
+      const e = ease(entry.t);
+      entry.item.position.lerpVectors(entry.fromPos, _slotPos, e);
+      entry.item.quaternion.slerpQuaternions(entry.fromQuat, _identity, e); // identity in camera space = facing you
+      entry.item.scale.setScalar(lerp(entry.fromScale, entry.toScale, e));
+      if (entry.t === 1) {
+        entry.landed = true;
+        entry.outlineFrom = entry.outline.uniforms.uColor.value.clone(); // the pink fades in from this
       }
     } else {
       // landed: outline fades + grows to thick hot pink over ~0.4 s
-      if (fl.glow < 1) {
-        fl.glow = Math.min(fl.glow + dt / 0.4, 1);
-        const g = ease(fl.glow);
-        fl.outline.uniforms.uColor.value.lerpColors(fl.outlineFrom, INV_PINK, g);
-        fl.outline.uniforms.uWidthScale.value = lerp(1, 3, g);
+      if (entry.glow < 1) {
+        entry.glow = Math.min(entry.glow + dt / 0.4, 1);
+        const g = ease(entry.glow);
+        entry.outline.uniforms.uColor.value.lerpColors(entry.outlineFrom, INV_PINK, g);
+        entry.outline.uniforms.uWidthScale.value = lerp(1, 3, g);
       }
 
       // hover: hoverK eases toward 1 while the mouse is over this slot's div, back to 0 when it leaves
-      const target = fl.slot.matches(':hover') ? 1 : 0;
-      fl.hoverK += (target - fl.hoverK) * (1 - Math.exp(-dt * 12)); // smooth, same speed at any frame rate
+      const target = entry.slot.matches(':hover') ? 1 : 0;
+      entry.hoverK += (target - entry.hoverK) * (1 - Math.exp(-dt * 12)); // smooth, same speed at any frame rate
 
       // join the shared spin: a new item lands facing front, then blends into the shared rotation over ~0.6 s
       // (snapping straight to the shared angle would make it jump)
-      fl.join = Math.min(fl.join + dt / 0.6, 1);
-      _spinQ.slerpQuaternions(_identity, _sharedQ, ease(fl.join));
+      entry.join = Math.min(entry.join + dt / 0.6, 1);
+      _spinQ.slerpQuaternions(_identity, _sharedQ, ease(entry.join));
       _hoverQ.setFromAxisAngle(_zAxis, INV_HOVER.tilt);
-      fl.item.quaternion.slerpQuaternions(_spinQ, _hoverQ, fl.hoverK); // spinning <-> facing forward, tilted
-      fl.item.scale.setScalar(fl.toScale * lerp(1, INV_HOVER.scale, fl.hoverK));
-      fl.item.position.copy(_slotPos);         // stay pinned (follows a window resize)
+      entry.item.quaternion.slerpQuaternions(_spinQ, _hoverQ, entry.hoverK); // spinning <-> facing forward, tilted
+      entry.item.scale.setScalar(entry.toScale * lerp(1, INV_HOVER.scale, entry.hoverK));
+      entry.item.position.copy(_slotPos);         // stay pinned (follows a window resize)
     }
   }
 });
@@ -900,7 +908,6 @@ updaters.push((dt) => {
         g.position.lerpVectors(f.giftFrom, _hold, e);
         g.rotation.y = f.giftHome.rotY + e * Math.PI * 2 * FOCUS.turns; // spins as it flies
         if (f.t === 1) f.phase = 'held';
-
     } else if (f.phase === 'held') {
         buttonRow.hidden = false; 
         holdPoint(_hold).y -= f.lift;     // stay put (also follows a window resize or phone rotation)
@@ -1009,4 +1016,45 @@ window.addEventListener('keydown', (e) => {
     if (focus?.phase !== 'revealed' || focus.item !== bookOfMimmy) return; // only while it's out of its gift
     if (e.key === 'ArrowRight') bookOfMimmy.userData.next();
     if (e.key === 'ArrowLeft') bookOfMimmy.userData.prev();
+});
+
+
+// inventory use handlers 
+let using = null;
+const _dummy = new THREE.Object3d(), _readPos = new THREE.Vector3(), _readQuat = new THREE.Quaternion();
+
+// where mimmy book sits while were reading it 
+function readingPose(outPost, outQuat) {
+    holdPoint(outPos);
+    _dummy.position.copy(outPos);
+    _dummy.lookAt(camera.position);
+    _dummy.rotateX(-0.5);
+    _dummy.rotateY(-0.35);
+}
+
+function useItem(entry) {
+    if (using || entry.item !== 'the book of mimmy') return;
+    const view = { cam: camera.position.clone(), target: controls.target.clone() };
+    using = {
+        f, phase: 'in', t: 0,
+        home: view,          
+        from: view,
+    };
+    controls.enabled = false;     
+}
+
+updaters.push((dt) => {
+    if (!using) return;
+    const u = using, f = u.f;
+    u.t = Math.min(u.t + dt / FOCUS.duration, 1);
+    const e = ease(u.t);
+
+    if (u.phase === 'in') {
+        if (f.item === 'the book of mimmy') {
+            swingCamera(u.from.cam, u.from.target, FOCUS.camera, FOCUS.target, e);
+            holdPoint(_hold);
+            f.item.position.lerpVectors(f.giftFrom, _hold, e);
+            if (f.t === 1) f.phase = 'held';
+        }
+    }
 });
