@@ -88,5 +88,10 @@ export function drawTitle() {
     continuePrompt.className = 'item-prompt';
     continuePrompt.textContent = 'Press A to continue';
     continuePrompt.style.color = '#fff6e4';                    // off-white: this one sits over the dark sky, not the snow
+    continuePrompt.style.visibility = 'hidden';               // invisible but still takes up space, so the title doesn't jump when it shows
     document.getElementById('title-screen').appendChild(continuePrompt);
+
+    // when the last letter has landed: the biggest delay + the 0.45s bubble animation (see .letter in soup.html)
+    const duration = 0.45 + (letters.length - 1) * 0.07 + 0.45;
+    return { prompt: continuePrompt, duration };
 }

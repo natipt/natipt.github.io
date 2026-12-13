@@ -140,7 +140,10 @@
         /* SOUPMAS TITLE */
         #title-screen { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
             width: min(900px, 96vw); z-index: 10; pointer-events: none;
-            display: flex; flex-direction: column; align-items: center; }
+            display: flex; flex-direction: column; align-items: center;
+            transition: transform 1s ease-in, opacity 0.8s ease-in; }
+        /* added by the intro when you press A: the title floats up off the screen while the camera pans down */
+        #title-screen.leaving { transform: translate(-50%, -150%); opacity: 0; }
         #soupmas-title { display: block; width: 100%; height: auto; }
         #title-screen .item-prompt { position: static; transform: none; }  /* sit under the title, not floating */
         /* clouds puff in first */

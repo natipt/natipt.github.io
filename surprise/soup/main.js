@@ -37,16 +37,16 @@ const camera = new THREE.PerspectiveCamera(
 camera.position.set(0, 6, 0);
 scene.add(camera);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.maxPolarAngle = 1.5 * Math.PI;
+controls.maxPolarAngle = Math.PI; // allow looking up during the intro; the intro pan puts back the "never dip below ground" limit
+controls.enabled = false;         // no orbiting until the intro is done
 controls.target.set(-0.65, 16, -2);
 
 import { drawTitle } from './title.js';
-drawTitle();
+const title = drawTitle(); // { prompt, duration }: used by the intro section at the bottom
 
 controls.enableDamping = true;
 controls.minDistance = 4;
 controls.maxDistance = 25;
-controls.maxPolarAngle = Math.PI * 0.53; // never dip below ground
 controls.update();
 
 window.camera = camera;     // TEMP: for console tweaking
@@ -1161,3 +1161,51 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape') stopUsing();
 // scene.add(draftCart);
 // // controls.target.copy(draftCart.position); controls.update(); // TEMP: uncomment to orbit around it while tweaking
 // window.draftCart = draftCart;             // TEMP: poke at it in the console
+
+// -- Intro ------------------------------------------------------------------
+// the page opens looking up at the sky with the MERRY SOUPMAS title (drawn by title.js);
+// once the letters land, "Press A to continue" shows. A floats the title away
+// and swings the camera down to the tree.
+// phases: 'title' (letters popping in) -> 'waiting' (prompt showing) -> 'panning' -> 'done'
+const INTRO = {
+  homeCam: new THREE.Vector3(6, 3.5, 9),    // the normal view the pan ends on
+  homeTarget: new THREE.Vector3(0, 1.6, 0),
+  panTime: 3,                                // seconds for the swing down
+};
+const intro = { phase: 'title', t: 0, from: null };
+
+// letters have landed: show the prompt and start listening for A
+setTimeout(() => {
+  title.prompt.style.visibility = 'visible';
+  intro.phase = 'waiting';
+}, title.duration * 1000);
+
+function startIntroPan() {
+  if (intro.phase !== 'waiting') return;
+  intro.phase = 'panning';                   // first, so a second press can't start a second pan
+  title.prompt.style.visibility = 'hidden';
+  document.getElementById('title-screen').classList.add('leaving'); // floats up and fades (see #title-screen.leaving)
+  intro.from = { cam: camera.position.clone(), target: controls.target.clone() };
+  intro.t = 0;
+}
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'a' && !e.repeat) startIntroPan();
+});
+
+updaters.push((dt) => {
+  if (intro.phase !== 'panning') return;
+  intro.t = Math.min(intro.t + dt / INTRO.panTime, 1);
+  swingCamera(intro.from.cam, intro.from.target, INTRO.homeCam, INTRO.homeTarget, ease(intro.t));
+  if (intro.t === 1) {
+    intro.phase = 'done';
+    controls.maxPolarAngle = Math.PI * 0.53; // back to "never dip below ground"
+    document.getElementById('title-screen').hidden = true;
+    introDone();
+  }
+});
+
+// the tree is in view: this is where the dialog will open
+function introDone() {
+  // TODO: open the dialog here, and move this line into the dialog's onDone so you can't orbit mid-dialog
+  controls.enabled = true;
+}
