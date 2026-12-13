@@ -83,4 +83,10 @@ export function drawTitle() {
     document.querySelectorAll(".puff").forEach((p, i) => p.style.animationDelay = (i % 48) * 0.008 + "s");
     letters.map(l => [Math.random(), l]).sort((a, b) => a[0] - b[0])
             .forEach(([, l], i) => l.style.animationDelay = 0.45 + i * 0.07 + "s");
+
+    const continuePrompt = document.createElement('div');
+    continuePrompt.className = 'item-prompt';
+    continuePrompt.textContent = 'Press A to continue';
+    continuePrompt.style.color = '#fff6e4';                    // off-white: this one sits over the dark sky, not the snow
+    document.getElementById('title-screen').appendChild(continuePrompt);
 }
