@@ -20,7 +20,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(SKY.horizon); // fallback; the sky sphere covers it
 const sky = createSky();
 scene.add(sky);
-scene.fog = new THREE.Fog(SKY.horizon, 18, 45); // far ground fades into the horizon glow
+scene.fog = new THREE.Fog(SKY.horizon, 49, 50); // far ground fades into the horizon glow
 
 const camera = new THREE.PerspectiveCamera(
     45, // vertical
@@ -460,7 +460,7 @@ import { createGift, wrappingPaper } from './gifts.js';
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 const giftSpecs = [
-    { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#e8394f', fg: '#f3e9d2' }, 
+    { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#e8394f', fg: '#f3e9d2', item: 'mimsy blastr' }, 
     { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a' },
     { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc', item: 'the book of mimmy' }, // WILL CONTAIN THE BOOK
     { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e' }, 

@@ -9,8 +9,8 @@ export const SKY = {
     mid: '#2a2466',      // indigo
     low: '#4b2a7b',      // purple
     horizon: '#8a3f8f',  // magenta glow at the horizon (also the fog color)
-    bands: 7,            // 0 = smooth gradient, otherwise this many flat color bands
-    starDensity: 0.012,  // fraction of sky cells that get a star
+    bands: 0,           // 0 = smooth gradient, otherwise this many flat color bands
+    starDensity: 0.04,   // fraction of sky cells that get a star overhead (fewer toward the horizon)
     moonDirection: new THREE.Vector3(-0.84, 0.16, -0.51), // up and to the left of the starting view
     moonColor: '#fff4d6',
     moonSize: 0.035,     // radius, in radians
@@ -44,18 +44,19 @@ void main() {
     vec3 d = normalize( vDir );
     float e = d.y; // elevation: 0 at the horizon, 1 straight up
 
-    // gradient: most of the color change happens close to the horizon, where you see it
-    float t = pow( clamp( e / 0.5, 0.0, 1.0 ), 0.75 );
+    // gradient: spread evenly from the horizon up to ~53° (e = 0.8), then the top color.
+    // straight-line blends over equal thirds, so each pair of colors gets the same share of sky
+    float t = pow( clamp( e / 0.8, 0.0, 1.0 ), 1.0 );
     if ( uBands > 0.0 ) t = floor( t * uBands ) / uBands;
-    vec3 col = mix( uHorizon, uLow, smoothstep( 0.0, 0.2, t ) );
-    col = mix( col, uMid, smoothstep( 0.2, 0.5, t ) );
-    col = mix( col, uTop, smoothstep( 0.5, 1.0, t ) );
+    vec3 col = mix( uHorizon, uLow, clamp( ( t - 0.0 ) / 0.33, 0.0, 1.0 ) );
+    col = mix( col, uMid, clamp( ( t - 0.33 ) / 0.33, 0.0, 1.0 ) );
+    col = mix( col, uTop, clamp( ( t - 0.66 ) / 0.34, 0.0, 1.0 ) );
 
     // stars: split the sky into little 3D cells; a few cells get a star at a random spot
     vec3 p = d * 90.0;
     vec3 cell = floor( p );
     float h = hash13( cell );
-    if ( h < uStarDensity ) {
+    if ( h < uStarDensity * mix( 0.15, 1.0, smoothstep( 0.0, 0.8, e ) ) ) { // full density overhead, 15% at the horizon
         vec3 offset = ( hash33( cell ) - 0.5 ) * 0.6;
         float dist = length( fract( p ) - 0.5 - offset );
         float size = mix( 0.08, 0.2, hash13( cell + 7.0 ) );
@@ -76,6 +77,7 @@ void main() {
 
     gl_FragColor = vec4( col, 1.0 );
     #include <colorspace_fragment>
+    gl_FragColor.rgb += ( hash13( gl_FragCoord.xyz ) - 0.5 ) / 255.0; // dither: breaks up faint 8-bit steps in the dark blues
 }
 `;
 
