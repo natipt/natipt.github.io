@@ -112,9 +112,45 @@
             /* invisible placeholder: the box itself is drawn in 3D (see SLOT_STYLE in main.js),
                this div only gives it a responsive size and position */
         }
+
+        #dialog {
+            position:fixed;top:0;left:0;height:100vh;width:100vw;
+            font-family: "Press Start 2P", monospace;
+        }
+        #dialog-content {
+            position:fixed;
+            bottom:0;
+            left:50%;
+            transform:translateX(-50%) translateY(-20px);
+            width: 560px;
+            max-width:calc(95vw - 60px); /* max of box plus 30px * 2 of border is 95vw */ 
+            padding: 0 0 0 400px;
+            color: #fffaff;
+            cursor: pointer;
+            border: 30px solid transparent;
+            border-image: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEEAAABBCAYAAACO98lFAAABAElEQVR4Xu3bMQrCQBBG4ayId7C2tvQQnsHzeQYPYWlt7R1sIhJZxJ3AkohR+V65sCEMmfcPYTc1I2ivbTti+1tJi5SGPnA2dOM/oQhNowiK8GAe9Xat8HabbbR9EmrfORIoJ3BChy9BETrCKSuSTCTB0+U8iQQj1stVsbw/Hoo1YuyBEzhBOmTSL0qwllpZcgIncEJGO2gH7aAdnuEETuAETuCEF4iRGImRGImRGEukg3SQDtJBOkgH6RAiIkWkiBSRIlJEikgR2Yc5wTlGc4I5wZxgTiipPuAd8U03X6LD3BEOePdgTvA/wZyQGXy/+E7tNbxP4K70SIiRGIkxcwN3EDZGwLjYogAAAABJRU5ErkJggg==) 30 fill stretch;
+        }
+        #dialog-content img {
+            position:absolute; left: -18px; bottom: -25px; width: 320px; height: 320px;
+            image-rendering:pixelated;
+            filter: drop-shadow(5px 0 0 #0b050c) drop-shadow(0 -5px 0 #0b050c); 
+        }
+        #dialog-name { color: #ff876e; font-size: 16px; margin-bottom: 16px; }
+        #dialog-text { font-size: 16px; line-height: 1.8; min-height: 120px; }
+        #dialog-next { text-align: right; color: #ff876e; animation: blink 0.8s steps(1) infinite; }
     </style>
 </head>
 <body>
+    <div id="dialog">
+        <div id="dialog-content">
+            <img src="pixel-nati.png"></img>
+            <div>
+                <div id="dialog-name">NATI</div>
+                <div id="dialog-text" id="text">Welcome to your xmastree.</div>
+                <div id="dialog-next" id="next">&#9660;</div>
+            </div>
+        </div>
+    </div>
     <script type="importmap">
         {
           "imports": {
