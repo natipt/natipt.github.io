@@ -28,14 +28,20 @@ const camera = new THREE.PerspectiveCamera(
     0.1, // near plane
     200 // far plane
 );
-camera.position.set(6, 3.5, 9);
+// camera.position.set(6, 3.5, 9);
+// scene.add(camera);
+
+// const controls = new OrbitControls(camera, renderer.domElement);
+// controls.target.set(0, 1.6, 0); // center of the orbiting -- TODO: set to middle of tree
+
+camera.position.set(0, 6, 0);
 scene.add(camera);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.maxPolarAngle = 1.5 * Math.PI;
+controls.target.set(-0.65, 16, -2);
 
 import { drawTitle } from './title.js';
 drawTitle();
-
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 1.6, 0); // center of the orbiting -- TODO: set to middle of tree
 
 controls.enableDamping = true;
 controls.minDistance = 4;
