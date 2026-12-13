@@ -1137,10 +1137,10 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape') stopUsing();
 // ---------------------------------------------------------------------------
 // TEMP: cartridge draft. Remove once it's in the red mimsy gift.
 // ---------------------------------------------------------------------------
-import { buildCartridge } from './items.js';
-const draftCart = await buildCartridge(); // try: buildCartridge({ color: '#e8394f' }), or { labelImage: 'mimsyblastr.png' } when your art is ready
-draftCart.position.set(3.3, 2.6, 4.9);    // in front of the starting camera
-draftCart.lookAt(camera.position);        // front (label) faces the camera
-scene.add(draftCart);
-// controls.target.copy(draftCart.position); controls.update(); // TEMP: uncomment to orbit around it while tweaking
-window.draftCart = draftCart;             // TEMP: poke at it in the console
+// import { buildCartridge } from './items.js';
+// const draftCart = await buildCartridge(); // try: buildCartridge({ color: '#e8394f' }), or { labelImage: 'mimsyblastr.png' } when your art is ready
+// draftCart.position.set(3.3, 2.6, 4.9);    // in front of the starting camera
+// draftCart.lookAt(camera.position);        // front (label) faces the camera
+// scene.add(draftCart);
+// // controls.target.copy(draftCart.position); controls.update(); // TEMP: uncomment to orbit around it while tweaking
+// window.draftCart = draftCart;             // TEMP: poke at it in the console
