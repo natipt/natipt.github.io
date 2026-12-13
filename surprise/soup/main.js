@@ -31,6 +31,9 @@ const camera = new THREE.PerspectiveCamera(
 camera.position.set(6, 3.5, 9);
 scene.add(camera);
 
+import { drawTitle } from './title.js';
+drawTitle();
+
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 1.6, 0); // center of the orbiting -- TODO: set to middle of tree
 
@@ -719,6 +722,12 @@ function revealGift(f) {
                                                // (measured: c = 0.90; facing straight on it's 0.82, just under the 0.84 step -> lavender)
         f.item.scale.setScalar(0.6);
         scene.add(f.item);
+    } else if (g.userData.item === 'mimsy blastr') {
+        f.item = mimsyBlastr;
+        f.item.position.copy(burstPos);
+        f.item.lookAt(camera.position);
+        f.item.scale.setScalar(0.5);
+        scene.add(f.item);
     }
     if (f.item) {
         // innerHTML (not textContent) so the item name can be wrapped in a span; styled green by .item-name in soup.html
@@ -1010,9 +1019,9 @@ canvas.addEventListener('pointerup', (e) => {
 
 
 // ---------------------------------------------------------------------------
-// The Book of Mimmy: built once at startup, shown when the blue plaid gift bursts (see revealGift)
+// Build gifts
 // ---------------------------------------------------------------------------
-import { buildBook } from './items.js';
+import { buildBook, buildCartridge } from './items.js';
 const bookOfMimmy = await buildBook(['mimmy1.png', 'mimmy2.png', 'mimmy3.png', 'mimmy4.png'], { coverImage: 'mimmybook.png' });
 Object.assign(bookOfMimmy.userData, {
     pages: true,                                      // the reveal prompt adds the arrow-key hint
@@ -1027,6 +1036,8 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') bookOfMimmy.userData.next();
     if (e.key === 'ArrowLeft') bookOfMimmy.userData.prev();
 });
+
+const mimsyBlastr = await buildCartridge();
 
 
 // inventory use handlers  -------------

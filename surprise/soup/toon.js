@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'; // for ownOutline
 
 // ---------------------------------------------------------------------------
 // "Marker" toon shading
@@ -195,7 +196,20 @@ export function ownOutline(root, { color, scale = 1, silhouette = true } = {}) {
     if (color == null) root.traverse(o => { if (color == null && o.userData.isOutline) color = o.userData.outlineColor; });
     const material = newOutlineMaterial(color ?? '#000000', scale, silhouette);
     root.traverse(o => {
-        if (o.userData.isOutline) { o.material = material; o.renderOrder = silhouette ? 2 : 0; }
+        if (o.userData.isOutline) {
+            o.material = material;
+            o.renderOrder = silhouette ? 2 : 0;
+            // Smooth the hull's normals, or it splits apart at hard edges (ExtrudeGeometry has flat ones),
+            // which shows once the inventory makes the outline thick. Position-only copy -> merge shared corners -> average normals.
+            if (!o.userData.smoothHull) {
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', o.geometry.getAttribute('position'));
+                if (o.geometry.index) g.setIndex(o.geometry.index);
+                o.geometry = mergeVertices(g);
+                o.geometry.computeVertexNormals();
+                o.userData.smoothHull = true; // only once, even if the item goes back into the inventory
+            }
+        }
         else if (o.isMesh) o.renderOrder = silhouette ? 3 : 0;
     });
     return material;

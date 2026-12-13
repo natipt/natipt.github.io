@@ -136,9 +136,25 @@
             #dialog-name, #dialog-text { font-size: 12px; }
             #dialog-text { min-height: 90px; }
         }
+
+        /* SOUPMAS TITLE */
+        #soupmas-title { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: min(900px, 96vw); height: auto; z-index: 10; pointer-events: none; }
+        /* clouds puff in first */
+        .puff { transform-box: fill-box; transform-origin: center; animation: puff 0.35s cubic-bezier(.3,1.6,.6,1) both; }
+        @keyframes puff { from { transform: scale(0); } }
+
+        /* then each letter bubbles up */
+        .letter { transform-box: fill-box; transform-origin: 50% 100%; animation: bubble 0.45s cubic-bezier(.3,1.8,.5,1) both; }
+        @keyframes bubble {
+            0%   { transform: translateY(30px) scale(0.2); opacity: 0; }
+            40%  { opacity: 1; }
+            100% { transform: none; }
+        }
     </style>
 </head>
 <body>
+    <svg id="soupmas-title" viewBox="0 0 900 470" shape-rendering="crispEdges" role="img" aria-label="Merry Soupmas"></svg>
     <!-- <div id="dialog">
         <div id="dialog-content">
             <img src="pixel-nati.png"></img>
