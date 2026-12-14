@@ -1204,8 +1204,122 @@ updaters.push((dt) => {
   }
 });
 
-// the tree is in view: this is where the dialog will open
+// once the tree is in view
 function introDone() {
-  // TODO: open the dialog here, and move this line into the dialog's onDone so you can't orbit mid-dialog
-  controls.enabled = true;
+    // Create this
+    // <div id="dialog">
+    //     <div id="dialog-content">
+    //         <img src="pixel-nati.png"></img>
+    //         <div>
+    //             <div id="dialog-name">NATI</div>
+    //             <div id="dialog-text" id="text">Welcome to your xmastree.</div>
+    //             <div id="dialog-next" id="next">&#9660;</div>
+    //         </div>
+    //     </div>
+    // </div>
+    const dialog = document.createElement('div');
+    dialog.id = 'dialog';
+
+    const dialogContent = document.createElement('div');
+    dialogContent.id = 'dialog-content';
+    dialog.appendChild(dialogContent);
+
+    const img = document.createElement('img');
+    dialogContent.appendChild(img);
+
+    const dialogGroup = document.createElement('div');
+    dialogContent.appendChild(dialogGroup);
+
+    const name = document.createElement('div');
+    name.id = 'dialog-name';
+    dialogGroup.appendChild(name);
+    const text = document.createElement('div');
+    text.id = 'dialog-text';
+    dialogGroup.appendChild(text);
+    const next = document.createElement('div');
+    next.id = 'dialog-next';
+    dialogGroup.appendChild(next);
+
+    const typed = document.createElement('span');
+    text.appendChild(typed);
+    const answer = document.createElement('input');
+    answer.id = 'dialog-answer';
+    answer.maxLength = 20;
+    answer.autocomplete = 'off';
+    answer.spellcheck = false;
+    answer.hidden = true;
+    text.appendChild(answer);
+    const reply = document.createElement('span');        // what they've typed, drawn as plain text...
+    const replyText = document.createElement('span');
+    const cursor = document.createElement('span');       // ...followed by a blinking _
+    cursor.className = 'dialog-cursor';
+    cursor.textContent = '_';
+    reply.append(replyText, cursor);
+    reply.hidden = true;
+    text.appendChild(reply);
+    answer.addEventListener('input', () => { replyText.textContent = answer.value; });
+    let guess = '';
+    
+    document.body.appendChild(dialog);
+
+    img.src = 'pixel-nati-hidden.png';
+    name.textContent = 'SECRET SANYO';
+    next.textContent = '▼';
+
+    const lines = [
+        { who: "secret sanyo",   hidden: true, text: "Soup, welcome to your XMAS tree!" },
+        { who: "secret sanyo",   hidden: true, text: "Before you can explore and start opening your gifts... can you guess who I am?" },
+        { who: "soup", side: "right", text: "Hmm, let me think..."},
+        { who: "soup", side: "right", text: "I think it's ", ask: true, retryText: "Hmm, no... maybe it's " }, // retryText: retyped after a wrong guess
+        { who: "nati",   reveal: true, text: "It's me, Nati! You got it!" },
+        { who: "nati",   text: "Drag to pan around the tree, and click your presents to see what's inside!" },
+    ];
+    let line = 0, chars = 0;
+    function tick() {
+        typed.textContent = lines[line].text.slice(0, ++chars);
+        const done = chars >= lines[line].text.length;
+        next.style.visibility = done ? "visible" : "hidden";
+        if (done && lines[line].ask) { answer.hidden = false; reply.hidden = false; answer.focus(); }
+        if (!done) setTimeout(tick, 18);
+    }
+    function advance() {
+        if (chars < lines[line].text.length) { chars = lines[line].text.length - 1; return; }
+        if (lines[line].ask) {
+            if (!answer.value.trim()) { answer.focus(); return; }  // nothing typed yet: stay
+            guess = answer.value.trim();
+            answer.hidden = true; answer.value = '';
+            reply.hidden = true; replyText.textContent = '';
+            if (guess.toLowerCase() !== 'nati') {   // wrong: stay on this line and retype it with the retry wording
+                lines[line].text = lines[line].retryText;
+                chars = 0;
+                tick();
+                return;
+            }
+        }
+        if (line === lines.length - 1) {     // that was the last line: close the dialog
+            dialog.remove();
+            controls.enabled = true;         // only now can you orbit the tree
+            return;
+        }
+        line++; chars = 0;
+        name.textContent = lines[line].who.toUpperCase();
+        dialogContent.classList.toggle('right', lines[line].side === 'right'); // portrait on the right, text on the left
+        if (lines[line].hidden) {
+            img.src = 'pixel-nati-hidden.png';
+        }
+        else if (lines[line].who === 'nati') {
+            img.src = 'pixel-nati.png';
+        }
+        tick();
+    }
+    dialogContent.onclick = (e) => { if (e.target !== answer) advance(); };  // clicking into the box shouldn't skip it
+    answer.addEventListener('keydown', (e) => {
+        e.stopPropagation();                // typed letters must not reach the window's key handlers (e.g. "Press A")
+        if (e.key === 'Enter') advance();
+    });
+
+    // img.src = 'pixel-nati.png';
+    // name.textContent = 'NATI';
+    // text.textContent = 'Welcome to your XMAS tree!'
+    tick();
 }

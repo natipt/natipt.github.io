@@ -127,6 +127,12 @@
         #dialog-name { color: #fdf3d3; font-size: 16px; margin: 5px 0 16px; }
         #dialog-text { font-size: 16px; line-height: 1.8; min-height: 120px; }
         #dialog-next { text-align: right; color: #fdf3d3; animation: blink 0.8s steps(1) infinite; }
+        /* side: "right" lines: portrait on the right, text on the left */
+        #dialog-content.right { padding: 0 calc(var(--s) - 20px) 0 0; }
+        #dialog-content.right > img { left: auto; right: -18px; filter: drop-shadow(calc(var(--s) / 32) 0 0 #783c81); }
+        /* the real input is invisible; it only catches the typing (see `reply` in introDone) */
+        #dialog-answer { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; border: 0; }
+        .dialog-cursor { color: #fdf3d3; animation: blink 0.8s steps(1) infinite; }
 
         /* @media (max-width: 860px) { #dialog-content { --s: 256px; } } */
         @media (max-width: 640px) {
@@ -135,6 +141,8 @@
             #dialog-content > img { bottom: calc(100% + 30px); left: -10px; }
             #dialog-name, #dialog-text { font-size: 12px; }
             #dialog-text { min-height: 90px; }
+            #dialog-content.right { padding: 0; }
+            #dialog-content.right > img { left: auto; right: -10px; }
         }
 
         /* SOUPMAS TITLE */
@@ -163,16 +171,6 @@
     <div id="title-screen">
         <svg id="soupmas-title" viewBox="0 0 900 470" shape-rendering="crispEdges" role="img" aria-label="Merry Soupmas"></svg>
     </div>
-    <!-- <div id="dialog">
-        <div id="dialog-content">
-            <img src="pixel-nati.png"></img>
-            <div>
-                <div id="dialog-name">NATI</div>
-                <div id="dialog-text" id="text">Welcome to your xmastree.</div>
-                <div id="dialog-next" id="next">&#9660;</div>
-            </div>
-        </div>
-    </div> -->
     <script type="importmap">
         {
           "imports": {
