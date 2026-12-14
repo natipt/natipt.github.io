@@ -4,6 +4,9 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toonMaterial, makeRamp, addOutlines, setOutlineResolution, setOutlineStyle, ownOutline } from './toon.js';
 import { createSky, SKY } from './sky.js';
 
+// phones and tablets: finger, no keyboard -> prompts say "Tap" instead of "Press A"
+const isTouch = matchMedia('(pointer: coarse)').matches;
+
 // -- Renderer --
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -737,7 +740,7 @@ function revealGift(f) {
     }
     if (f.item) {
         // innerHTML (not textContent) so the item name can be wrapped in a span; styled green by .item-name in soup.html
-        itemPrompt.innerHTML = `Press A to add <span class="item-name">${g.userData.item}</span> to Inventory`;
+        itemPrompt.innerHTML = `${isTouch ? 'Tap' : 'Press A'} to add <span class="item-name">${g.userData.item}</span> to Inventory`;
             // + (f.item.userData.pages ? '<br>← → to turn the pages' : '');
         itemPrompt.hidden = false;
     }
@@ -1017,6 +1020,7 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; });
 canvas.addEventListener('pointerup', (e) => {
   if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return; // it was a drag not a click
+  if (e.pointerType === 'touch' && focus?.phase === 'revealed' && focus.item) { collectItem(); return; } // tap anywhere on the scene
   const gift = pickGift(e);
   if (gift && !focus && !using) focusGift(gift); // not while a gift or an inventory item is out
 });
@@ -1173,8 +1177,6 @@ const INTRO = {
   panTime: 3,                                // seconds for the swing down
 };
 const intro = { phase: 'title', t: 0, from: null };
-
-const isTouch = matchMedia('(pointer: coarse)').matches;   // phones and tablets: finger, no keyboard
 
 // letters have landed: show the prompt and start listening for A (or a tap)
 setTimeout(() => {
