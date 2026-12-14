@@ -1174,8 +1174,11 @@ const INTRO = {
 };
 const intro = { phase: 'title', t: 0, from: null };
 
-// letters have landed: show the prompt and start listening for A
+const isTouch = matchMedia('(pointer: coarse)').matches;   // phones and tablets: finger, no keyboard
+
+// letters have landed: show the prompt and start listening for A (or a tap)
 setTimeout(() => {
+  if (isTouch) title.prompt.textContent = 'Tap to continue';
   title.prompt.style.visibility = 'visible';
   intro.phase = 'waiting';
 }, title.duration * 1000);
@@ -1190,6 +1193,9 @@ function startIntroPan() {
 }
 window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'a' && !e.repeat) startIntroPan();
+});
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') startIntroPan();    // a tap anywhere on the screen
 });
 
 updaters.push((dt) => {
