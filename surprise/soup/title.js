@@ -86,7 +86,7 @@ export function drawTitle() {
 
     const continuePrompt = document.createElement('div');
     continuePrompt.className = 'item-prompt';
-    continuePrompt.textContent = 'Press A to continue';
+    continuePrompt.textContent = 'Press Enter to continue';
     continuePrompt.style.color = '#fff6e4';                    // off-white: this one sits over the dark sky, not the snow
     continuePrompt.style.visibility = 'hidden';               // invisible but still takes up space, so the title doesn't jump when it shows
     document.getElementById('title-screen').appendChild(continuePrompt);

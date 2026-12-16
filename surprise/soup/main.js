@@ -777,7 +777,7 @@ function revealGift(f) {
     }
     if (f.item) {
         // innerHTML (not textContent) so the item name can be wrapped in a span; styled green by .item-name in soup.html
-        itemPrompt.innerHTML = `${isTouch ? 'Tap' : 'Press A'} to add <span class="item-name">${g.userData.item}</span> to Inventory`;
+        itemPrompt.innerHTML = `${isTouch ? 'Tap' : 'Press Enter'} to add <span class="item-name">${g.userData.item}</span> to Inventory`;
             // + (f.item.userData.pages ? '<br>← → to turn the pages' : '');
         itemPrompt.hidden = false;
     }
@@ -906,7 +906,7 @@ function collectItem() {
     unfocusGift(); // start swinging the camera home
 }
 window.addEventListener('keydown', (e) => {
-    if (e.key.toLowerCase() === 'a') collectItem();
+    if (e.key === 'Enter' && !e.repeat) collectItem();
   });
 
 const _slotPos = new THREE.Vector3(), _identity = new THREE.Quaternion();
@@ -1231,7 +1231,7 @@ function startIntroPan() {
   intro.t = 0;
 }
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 'a' && !e.repeat) startIntroPan();
+  if (e.key === 'Enter' && !e.repeat) startIntroPan();
 });
 window.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') startIntroPan();    // a tap anywhere on the screen
@@ -1364,8 +1364,5 @@ function introDone() {
         if (e.key === 'Enter') advance();
     });
 
-    // img.src = 'pixel-nati.png';
-    // name.textContent = 'NATI';
-    // text.textContent = 'Welcome to your XMAS tree!'
     tick();
 }
