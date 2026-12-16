@@ -512,7 +512,7 @@ const giftSpecs = [
     { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#e8394f', fg: '#f3e9d2', item: 'mimsy blastr' }, 
     { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a' },
     { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc', item: 'the book of mimmy' }, // WILL CONTAIN THE BOOK
-    { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e' }, 
+    { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e', item: 'souplight' }, 
     { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d' },
     { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6', item: 'mixtape' }, // WILL CONTAIN THE MIXTAPE
 ];
@@ -773,6 +773,15 @@ function revealGift(f) {
         f.item.position.copy(burstPos);
         f.item.lookAt(camera.position);
         f.item.scale.setScalar(0.5);
+        scene.add(f.item);
+    }
+    else if (g.userData.item === 'souplight') {
+        f.item = souplight; 
+        f.item.position.copy(burstPos);
+        f.item.lookAt(camera.position);
+        f.item.rotateX(-0.5);                  
+        f.item.rotateY(-0.35);              
+        f.item.scale.setScalar(0.6);
         scene.add(f.item);
     }
     if (f.item) {
@@ -1085,6 +1094,12 @@ window.addEventListener('keydown', (e) => {
 });
 
 const mimsyBlastr = await buildCartridge({ labelImage: 'mimsy-blastr.png' });
+
+const souplight = await buildBook([], {coverImage: 'souplight.png', coverColor: '#000000'});
+Object.assign(souplight.userData, {
+    promptDrop: 0.55,   // same as the book of mimmy: clears the bottom of a book at 0.6 scale
+    width: () => 1.4,   // closed book's biggest side (it has no pages, so it never opens)
+});
 
 
 // inventory use handlers  -------------
