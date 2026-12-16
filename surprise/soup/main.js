@@ -177,6 +177,43 @@ function CreateGround() {
 
 scene.add(CreateGround());
 
+// -- Easter egg the fires of hell --
+const hell = new THREE.Group();
+hell.position.y = -3;                          // lowest valley is approx -1.25
+scene.add(hell);
+
+const lava = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: '#c2261b' })   // Basic: unlit, so it glows the same in the dark
+);
+hell.add(lava);
+
+// an emoji drawn on a canvas, as a sprite (always faces the camera, so no modeling needed)
+function emojiSprite(ch, size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.font = '100px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(ch, 64, 70);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: false, alphaTest:0.5 }));
+  s.scale.setScalar(size);
+  return s;
+}
+
+const flames = [];
+for (let i = 0; i < 100; i++) {
+  const s = emojiSprite(Math.random() < 0.75 ? '🔥' : '💀', 0.6 + Math.random() * 0.8);
+  s.position.set((Math.random() - 0.5) * 40, s.scale.y / 2, (Math.random() - 0.5) * 40);
+  s.userData.phase = Math.random() * 10;
+  hell.add(s);
+  flames.push(s);
+}
+
+// flicker: wobble each one's height a little
+updaters.push((dt, t) => {
+  for (const s of flames) s.scale.y = s.scale.x * (1 + 0.15 * Math.sin(t * 8 + s.userData.phase));
+});
+
 // night lighting: a soft purple/navy fill (kept low so the toon bands stay crisp) and pale moonlight
 const tempFill = new THREE.HemisphereLight('#a99cff', '#4a4890', 1.6); // lavender fill, so shaded sides stay colorful
 const tempSun = new THREE.DirectionalLight('#fff6e8', 3.4);            // warm white moonlight; lit side shows the true colors
@@ -1047,7 +1084,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') bookOfMimmy.userData.prev();
 });
 
-const mimsyBlastr = await buildCartridge();
+const mimsyBlastr = await buildCartridge({ labelImage: 'mimsy-blastr.png' });
 
 
 // inventory use handlers  -------------
@@ -1275,12 +1312,12 @@ function introDone() {
     next.textContent = '▼';
 
     const lines = [
-        { who: "secret sanyo",   hidden: true, text: "Soup, welcome to your XMAS tree!" },
-        { who: "secret sanyo",   hidden: true, text: "Before you can explore and start opening your gifts... can you guess who I am?" },
-        { who: "soup", side: "right", text: "Hmm, let me think..."},
-        { who: "soup", side: "right", text: "I think it's ", ask: true, retryText: "Hmm, no... maybe it's " }, // retryText: retyped after a wrong guess
-        { who: "nati",   reveal: true, text: "It's me, Nati! You got it!" },
-        { who: "nati",   text: "Drag to pan around the tree, and click your presents to see what's inside!" },
+        { who: "secret sanyo", img: 'pixel-nati-hidden.png',   hidden: true, text: "Soup, welcome to your XMAS tree!" },
+        { who: "secret sanyo", img: 'pixel-nati-hidden.png',  hidden: true, text: "Before you can explore and start opening your gifts... can you guess who I am?" },
+        { who: "soup", img: 'pixel-soup-serious.png', side: "right", text: "Hmm, let me think..."},
+        { who: "soup", img: 'pixel-soup-smile.png', side: "right", text: "I think it's ", ask: true, retryText: "Hmm, no... maybe it's " }, // retryText: retyped after a wrong guess
+        { who: "nati", img: 'pixel-nati.png',   reveal: true, text: "It's me, Nati! You got it!" },
+        { who: "nati", img: 'pixel-nati.png',    text: "Drag to pan around the tree, and click your presents to see what's inside!" },
     ];
     let line = 0, chars = 0;
     function tick() {
@@ -1297,7 +1334,7 @@ function introDone() {
             guess = answer.value.trim();
             answer.hidden = true; answer.value = '';
             reply.hidden = true; replyText.textContent = '';
-            if (guess.toLowerCase() !== 'nati') {   // wrong: stay on this line and retype it with the retry wording
+            if (guess.toLowerCase() !== 'nati' && guess.toLowerCase() !== 'natalia') {   // wrong: stay on this line and retype it with the retry wording
                 lines[line].text = lines[line].retryText;
                 chars = 0;
                 tick();
@@ -1312,12 +1349,13 @@ function introDone() {
         line++; chars = 0;
         name.textContent = lines[line].who.toUpperCase();
         dialogContent.classList.toggle('right', lines[line].side === 'right'); // portrait on the right, text on the left
-        if (lines[line].hidden) {
-            img.src = 'pixel-nati-hidden.png';
-        }
-        else if (lines[line].who === 'nati') {
-            img.src = 'pixel-nati.png';
-        }
+        img.src = lines[line].img;
+        // if (lines[line].hidden) {
+        //     img.src = 'pixel-nati-hidden.png';
+        // }
+        // else if (lines[line].who === 'nati') {
+        //     img.src = 'pixel-nati.png';
+        // }
         tick();
     }
     dialogContent.onclick = (e) => { if (e.target !== answer) advance(); };  // clicking into the box shouldn't skip it

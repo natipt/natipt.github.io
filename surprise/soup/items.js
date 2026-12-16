@@ -369,8 +369,8 @@ export async function buildCartridge({ color = '#c9c7cc', labelImage = null, tit
     let source;
     if (labelImage) {
         source = await loadImage(labelImage);
-        labelH = Math.min(labelW * source.height / source.width, 0.86); // follow the art's proportions
-        labelW = labelH * source.width / source.height;
+        // labelH = Math.min(labelW * source.height / source.width, 0.86); // follow the art's proportions
+        // labelW = labelH * source.width / source.height;
     } else {
         source = await placeholderLabel(title, labelW, labelH);
     }
