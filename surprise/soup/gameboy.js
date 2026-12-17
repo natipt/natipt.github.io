@@ -6,7 +6,6 @@
 // Unscaled it's about 2.25 wide, 3.72 tall, 0.86 deep, centered on its origin, screen facing +z.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toonMaterial, addOutlines } from './toon.js';
 
 // one color per part; the keys are the mesh names inside game-boy.glb
@@ -30,17 +29,10 @@ export const GAMEBOY_COLORS = {
 const OUTLINE = '#2a1f3d';           // same ink as the other items
 const NO_OUTLINE = new Set(['screen', 'power-indicator']); // a flat plane and a tiny dot: outlines look messy on them
 
-// The outline shader pushes each vertex along its normal. This model has hard edges (vertices split at
-// every corner), so the pushed-out hull would crack open there. Give the outline a welded copy with
-// smooth normals instead; the visible mesh keeps its crisp hard-edged normals.
-function smoothForOutline(geo) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', geo.getAttribute('position'));
-    if (geo.index) g.setIndex(geo.index);
-    const welded = mergeVertices(g, 1e-4);
-    welded.computeVertexNormals();
-    return welded;
-}
+// Outlines use the model's own geometry as-is. (Don't weld/smooth the normals for the outline hull: the body
+// is one mesh with recessed details, and smoothed normals around the speaker slots and button wells tilt
+// sideways and push the hull out in front of the face as dark sliver triangles. The model's edges are
+// beveled, so the plain hull doesn't crack at the corners.)
 
 const loader = new GLTFLoader();
 
@@ -56,9 +48,6 @@ export async function buildGameboy({ colors = {} } = {}) {
     });
 
     addOutlines(gameboy, (mesh) => (NO_OUTLINE.has(mesh.name) ? null : OUTLINE));
-    gameboy.traverse((o) => {
-        if (o.userData.isOutline) o.geometry = smoothForOutline(o.parent.geometry);
-    });
 
     // the parts by name, e.g. gameboy.userData.parts['button-a'], for poking at later
     gameboy.userData.parts = {};
