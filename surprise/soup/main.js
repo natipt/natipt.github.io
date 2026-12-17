@@ -1144,8 +1144,11 @@ function readingPose(outPos, outQuat) {
     outQuat.copy(_dummy.quaternion);
 }
 
+const MIXTAPE_URL = 'https://open.spotify.com/playlist/4YQFboa4M98KofXL8BRM95';
+
 function useItem(entry) {
     if (using) return;
+    if (entry.name === 'mixtape') { window.open(MIXTAPE_URL, '_blank', 'noopener'); return; }
     if (entry.item === mimsyBlastr) return useCartridge(entry);
     if (using || entry.name !== 'the book of mimmy' && entry.name !== 'souplight') return;
     if (entry.item === souplight) {   // download the ebook right on the click (counts as user-initiated, so it isn't blocked)
