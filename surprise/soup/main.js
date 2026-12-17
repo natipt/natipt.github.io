@@ -1097,7 +1097,7 @@ canvas.addEventListener('pointerup', (e) => {
 // Build gifts
 // ---------------------------------------------------------------------------
 import { buildBook, buildCartridge } from './items.js';
-const bookOfMimmy = await buildBook(['mimmy1.png', 'mimmy2.png', 'mimmy3.png', 'mimmy4.png'], { coverImage: 'mimmybook.png' });
+const bookOfMimmy = await buildBook(['mimmy1.png', 'mimmy2.png', 'mimmy3.png', 'mimmy4.png', 'mimmy5.png', 'mimmy6.png', 'mimmy7.png'], { coverImage: 'mimmybook.png' });
 Object.assign(bookOfMimmy.userData, {
     pages: true,                                      // the reveal prompt adds the arrow-key hint
     promptDrop: 0.55,                                 // the prompt goes this far below its center (it's taller than the mixtape)
