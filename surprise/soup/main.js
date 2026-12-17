@@ -612,6 +612,8 @@ const FOCUS = {
 };
 
 let focus = null; // the gift being looked at, plus everything needed to put it back
+let using = null; // the inventory item in use (book being read, cart in the Game Boy). Declared up here, before any
+                  // top-level await, so key listeners that fire while assets are still loading can read it
 const lerp = THREE.MathUtils.lerp;
 const ease = t => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2; // easeInOutCubic: slow, fast, slow
 
@@ -1112,7 +1114,6 @@ slots.forEach((slot) => {
     });
 });
 
-let using = null;
 const _dummy = new THREE.Object3D(), _readPos = new THREE.Vector3(), _readQuat = new THREE.Quaternion();
 
 // where mimmy book sits while were reading it 
