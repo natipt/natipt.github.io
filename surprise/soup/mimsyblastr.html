@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIMSY BLASTR: DEADLY LASER</title>
+<meta name="claude:search" content="A tiny retro arcade shooter in outer space. A white pixel cat floats on the right and fires a continuous deadly laser beam from her eyes whenever you press any key, vaporizing every pixel mouse in its path that drift down the left side into bursts of stars for points. Looks like a Galaga-style starfield filling the whole window.">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#05040d;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+canvas{position:fixed;inset:0;display:block;image-rendering:pixelated;image-rendering:crisp-edges;outline:none}
+#mute{position:fixed;right:10px;bottom:8px;font:12px/1 ui-monospace,Menlo,Consolas,monospace;color:#8b86c4;opacity:.6;cursor:pointer;padding:6px}
+#mute:hover,#mute:focus{opacity:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="Mimsy Blastr deadly laser edition. Press any key or tap to fire."></canvas>
+<span id="mute" role="button" tabindex="0">sound on</span>
+<script>
+{
+const DATA = {"mimsy": {"frames": [["...KK......KK......", "..KDDK....KDDK.....", "..KPDDKKKKDDPDK....", ".KDPpDDDDDDpPDK....", ".KDpDDDDDDDDpDDK...", ".KDWWWWWWWWWWWDK...", "KWWWWWWWWWWWWWWWK..", "KWWWWWWWWWWWWWWWK..", "KWWWWHWWWWHWWWWWK..", "KWWWPHWPWWHPWWWK...", ".KWWWWWWWWWWWWWK...", "..KWWWWWWWWWWWK....", "...KKLLLLLLKKK.....", "..KDDWWWWWWWWWK....", "..KLDWWLWWWWWWDK...", "..KWWWLKLWWWWKDDK..", "..KWWWLKLWWWWKWWK..", "...KWWWKWWWWKWWWWK.", "...KWWWKWWWWKWWWWK.", "....KPWKWPWKWWWWK..", ".....KKKKKKKKKKK..."], ["...................", "...KK......KK......", "..KDDK....KDDK.....", "..KPDDKKKKDDPDK....", ".KDPpDDDDDDpPDK....", ".KDpDDDDDDDDpDDK...", ".KDWWWWWWWWWWWDK...", "KWWWWWWWWWWWWWWWK..", "KWWWWWWWWWWWWWWWK..", "KWWWWHWWWWHWWWWWK..", "KWWWPHWPWWHPWWWK...", ".KWWWWWWWWWWWWWK...", "..KWWWWWWWWWWWK....", "...KKLLLLLLKKK.....", "..KDDWWWWWWWWWK....", "..KLDWWLWWWWWWDK...", "..KWWWLKLWWWWKDDK..", "...KWWWKWWWWKWWWWK.", "...KWWWKWWWWKWWWWK.", "....KPWKWPWKWWWWK..", ".....KKKKKKKKKKK..."]], "colors": {"K": "#1d1a22", "D": "#2b2b2d", "W": "#fcfcfc", "L": "#dcdce4", "P": "#f0bec6", "p": "#c8969f", "H": "#7c863c"}}, "mice": {"frames": {"run": [[".....KKKK..................", "....KPPPPK.................", "...KPppPPKKKKK.............", "..KKPPPPKBBBBBKK...........", ".KBBKKKKBBBBBBBBK..........", "KBeBBBBBBBBBBBBBBK.........", "NBBBBBBBBBBBBBBBBbK........", ".KBBBBBBBBBBBBBBBbbK.....T.", "..KKWWWBBBBBBBBBbbbK.....T.", "....KWWWWWBBBBbbbbbKTTTTT..", "....KFFKKKKKKKKKFFKK.......", ".....KK.........KK........."], [".....KKKK..................", "....KPPPPK.................", "...KPppPPKKKKK.............", "..KKPPPPKBBBBBKK...........", ".KBBKKKKBBBBBBBBK..........", "KBeBBBBBBBBBBBBBBK.........", "NBBBBBBBBBBBBBBBBbK........", ".KBBBBBBBBBBBBBBBbbK.......", "..KKWWWBBBBBBBBBbbbK.......", "....KWWWWWBBBBbbbbbKTTTT...", "...KFFKKKKKKKKKKKFFK....TT.", "...KK..............KK......"]], "sit": [["....KKKK.......KKKK...", "...KPPPPK.....KPPPPK..", "...KPppPKKKKKKKPppPK..", "...KPPPKBBBBBBBKPPPK..", "....KKBBBBBBBBBBBKK...", "....KBBBBBBBBBBBBBK...", "...KBBBBeBBBBeBBBBK...", "...KBBBBBBBNBBBBBBK...", "...KBBBBBBBBBBBBBBK...", "...KBBBWWWWWWWBBBbK...", "..KBBBWWWWWWWWWBBbbK..", "..KBBFWWWWWWWWWWFbbK..", "..KBBBWWWWWWWWWBBbbK..", "..KbBBBWWWWWWWBBBbbKTT", "...KFFKKKKKKKKKFFKK..T", "....KK.........KK...T."], ["....KKKK.......KKKK...", "...KPPPPK.....KPPPPK..", "...KPppPKKKKKKKPppPK..", "...KPPPKBBBBBBBKPPPK..", "....KKBBBBBBBBBBBKK...", "....KBBBBBBBBBBBBBK...", "...KBBBBKBBBBKBBBBK...", "...KBBBBBBBNBBBBBBK...", "...KBBBBBBBBBBBBBBK...", "...KBBBWWWWWWWBBBbK...", "..KBBBWWWWWWWWWBBbbK..", "..KBBFWWWWWWWWWWFbbK..", "..KBBBWWWWWWWWWBBbbK..", "..KbBBBWWWWWWWBBBbbKTT", "...KFFKKKKKKKKKFFKK..T", "....KK.........KK....T"]]}, "shared": {"K": "#1d1a22", "P": "#f6aab6", "p": "#e47d90", "e": "#1d1a22", "N": "#ef7b8e", "T": "#f4a9ad", "t": "#cf7f8a", "F": "#f28c9b"}, "palettes": {"brown": {"B": "#a87d55", "b": "#80593a", "W": "#cfa77f"}, "gray": {"B": "#9d9ea6", "b": "#74757f", "W": "#c9cad1"}, "white": {"B": "#ffffff", "b": "#d6d9e4", "W": "#ffffff"}, "ginger": {"B": "#e8963a", "b": "#b86a25", "W": "#f6c47e"}, "golden": {"B": "#f5c644", "b": "#d49b26", "W": "#fbe395"}, "charcoal": {"B": "#5a5e70", "b": "#3f4253", "W": "#8a8ea0"}, "cream": {"B": "#f4e3c3", "b": "#d6bf98", "W": "#fbf3e3"}, "lilac": {"B": "#dcd6f2", "b": "#b3abd6", "W": "#f2effb"}}}};
+let W = 320, H = 200, MIMSY_X = 0, MIMSY_BASE_Y = 0;
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+
+// Full-window: keep ~200 game-pixels tall (or 260 wide on narrow screens) and stretch to fill.
+function fit() {
+  const k = Math.min(innerWidth / 260, innerHeight / 200);
+  W = Math.max(1, Math.round(innerWidth / k)); H = Math.max(1, Math.round(innerHeight / k));
+  cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false;
+  cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+  MIMSY_X = W - 19 * MS - Math.max(12, Math.round(W * 0.06));
+  MIMSY_BASE_Y = Math.round(H / 2 - 21 * MS / 2);
+  seedStars();
+}
+
+/* ---------- sprites ---------- */
+function makeSprite(grid, colors, flip, S = 1) {
+  const h = grid.length, w = grid[0].length;
+  const c = document.createElement('canvas'); c.width = w * S; c.height = h * S;
+  const g = c.getContext('2d');
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const ch = grid[y][x]; if (ch === '.' || !colors[ch]) continue;
+    const px = flip ? w - 1 - x : x;
+    g.fillStyle = colors[ch]; g.fillRect(px * S, y * S, S, S);
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  c.box = { x: x0 * S, y: y0 * S, w: (x1 - x0 + 1) * S, h: (y1 - y0 + 1) * S };
+  return c;
+}
+const M = DATA.mimsy;
+const MS = 2; // Mimsy is drawn at 2x so she's the star
+const mimsyFrames = M.frames.map(f => makeSprite(f, M.colors, false, MS));
+const laserEyes = Object.assign({}, M.colors, { H: '#ffffff' });
+const mimsyFire = M.frames.map(f => makeSprite(f, laserEyes, false, MS));
+const EYES_X = [5 * MS, 10 * MS], EYE_Y = [8 * MS, 9 * MS]; // eye pixel positions per frame (frame 2 is squashed down 1px)
+
+const MD = DATA.mice, VARIANTS = Object.keys(MD.palettes);
+const mouseSprites = {};
+for (const v of VARIANTS) {
+  const cols = Object.assign({}, MD.shared, MD.palettes[v]);
+  mouseSprites[v] = {
+    run: MD.frames.run.map(f => makeSprite(f, cols, true)),  // face right, toward Mimsy
+    sit: MD.frames.sit.map(f => makeSprite(f, cols, false)),
+    color: MD.palettes[v].B
+  };
+}
+
+/* ---------- pixel font (3x5, a few wider letters) ---------- */
+const FONT = {
+  A:['.#.','#.#','###','#.#','#.#'], B:['##.','#.#','##.','#.#','##.'], C:['.##','#..','#..','#..','.##'],
+  D:['##.','#.#','#.#','#.#','##.'], E:['###','#..','##.','#..','###'], F:['###','#..','##.','#..','#..'],
+  G:['.##','#..','#.#','#.#','.##'], H:['#.#','#.#','###','#.#','#.#'], I:['###','.#.','.#.','.#.','###'],
+  K:['#.#','#.#','##.','#.#','#.#'], L:['#..','#..','#..','#..','###'], M:['#...#','##.##','#.#.#','#...#','#...#'],
+  N:['#..#','##.#','#.##','#..#','#..#'], O:['.#.','#.#','#.#','#.#','.#.'], P:['##.','#.#','##.','#..','#..'],
+  R:['##.','#.#','##.','#.#','#.#'], S:['.##','#..','.#.','..#','##.'], T:['###','.#.','.#.','.#.','.#.'],
+  U:['#.#','#.#','#.#','#.#','###'], V:['#.#','#.#','#.#','#.#','.#.'], W:['#...#','#...#','#.#.#','##.##','#...#'],
+  Y:['#.#','#.#','.#.','.#.','.#.'], '+':['...','.#.','###','.#.','...'], '!':['#','#','#','.','#'], ' ':['..','..','..','..','..'],
+  0:['###','#.#','#.#','#.#','###'], 1:['.#.','##.','.#.','.#.','###'], 2:['##.','..#','.#.','#..','###'],
+  3:['##.','..#','.#.','..#','##.'], 4:['#.#','#.#','###','..#','..#'], 5:['###','#..','##.','..#','##.'],
+  6:['.##','#..','###','#.#','###'], 7:['###','..#','.#.','.#.','.#.'], 8:['###','#.#','###','#.#','###'],
+  9:['###','#.#','###','..#','##.']
+};
+function textWidth(s, k = 1) { let w = 0; for (const ch of s) w += ((FONT[ch] || FONT[' '])[0].length + 1) * k; return w - k; }
+function text(s, x, y, k = 1, color = '#fff', align = 'left', shadow = '#1b1440') {
+  if (align === 'center') x -= textWidth(s, k) / 2; else if (align === 'right') x -= textWidth(s, k);
+  x = Math.round(x); y = Math.round(y);
+  for (const pass of shadow ? [shadow, color] : [color]) {
+    const o = pass === shadow && shadow ? Math.ceil(k / 3) : 0; let cx = x;
+    ctx.fillStyle = pass;
+    for (const ch of s) {
+      const g = FONT[ch] || FONT[' '];
+      for (let r = 0; r < 5; r++) for (let c = 0; c < g[r].length; c++)
+        if (g[r][c] === '#') ctx.fillRect(cx + c * k + o, y + r * k + o, k, k);
+      cx += (g[0].length + 1) * k;
+    }
+  }
+}
+
+/* ---------- sound ---------- */
+let ac = null, muted = false;
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); }
+function pew() {
+  if (!ac || muted) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  const o2 = ac.createOscillator();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(1900, t); o.frequency.exponentialRampToValueAtTime(90, t + 0.3);
+  o2.type = 'square'; o2.frequency.setValueAtTime(60, t);
+  g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+  o.connect(g); o2.connect(g); g.connect(ac.destination); o.start(t); o2.start(t); o.stop(t + 0.33); o2.stop(t + 0.33);
+}
+function boom() {
+  if (!ac || muted) return; const t = ac.currentTime, len = 0.3;
+  const buf = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = buf; f.type = 'lowpass'; f.frequency.value = 1800; g.gain.value = 0.14;
+  s.connect(f).connect(g).connect(ac.destination); s.start(t);
+  [880, 1320, 1760].forEach((fr, i) => {           // little "ding" for the point
+    const o = ac.createOscillator(), og = ac.createGain(), tt = t + 0.04 + i * 0.05;
+    o.type = 'triangle'; o.frequency.value = fr; og.gain.setValueAtTime(0.04, tt); og.gain.exponentialRampToValueAtTime(0.001, tt + 0.09);
+    o.connect(og).connect(ac.destination); o.start(tt); o.stop(tt + 0.1);
+  });
+}
+const muteBtn = document.getElementById('mute');
+function toggleMute(e) { e.stopPropagation(); muted = !muted; muteBtn.textContent = muted ? 'sound off' : 'sound on'; }
+muteBtn.addEventListener('pointerdown', toggleMute);
+
+/* ---------- starfield ---------- */
+const LAYERS = [
+  { n: 55, sp: 5, cols: ['#2a2850', '#35335f'] },
+  { n: 35, sp: 12, cols: ['#5a5890', '#6f6aa8', '#4f7fa8'] },
+  { n: 16, sp: 26, cols: ['#ffffff', '#ffe98a', '#9fe8ff', '#ffb3d1'] }
+];
+let stars = [];
+function seedStars() {
+  stars = []; const dens = (W * H) / 64000;
+  LAYERS.forEach((L, li) => { for (let i = 0; i < Math.round(L.n * dens); i++) stars.push({ x: Math.random() * W, y: Math.random() * H, sp: L.sp * (0.8 + Math.random() * 0.4), c: L.cols[i % L.cols.length], big: li === 2 && i % 4 === 0, tw: Math.random() * 6 }); });
+}
+
+/* ---------- game state ---------- */
+let state = 'title', score = 0, best = 0, t = 0, spawnIn = 0.6, fireFlash = 0, lastShot = -1;
+let mice = [], lasers = [], parts = [], pops = [], beam = null, shake = 0;
+const BEAM_SPEED = 2600, BEAM_LIFE = 0.32;   // px/s the beam tip travels; how long it burns
+try { best = +localStorage.getItem('mimsyBlastrLaserBest') || 0; } catch (e) {}
+
+function mimsyPose() {
+  // stays put; just breathes by swapping between the tall and the squished drawing
+  const frame = Math.floor(t * 1.8) % 2;
+  return { frame, y: MIMSY_BASE_Y };
+}
+
+function spawnMouse() {
+  const v = VARIANTS[Math.floor(Math.random() * VARIANTS.length)];
+  const pose = Math.random() < 0.6 ? 'run' : 'sit';
+  const spr = mouseSprites[v][pose];
+  const w = spr[0].width;
+  mice.push({
+    v, pose, spr, x: 6 + Math.random() * Math.max(10, MIMSY_X * 0.6 - w), y: -spr[0].height - 2,
+    vy: 9 + Math.random() * 8 + Math.min(score, 80) * 0.18,
+    sway: Math.random() * 6.28, age: 0, blinkSeed: Math.random() * 3
+  });
+}
+
+function fire() {
+  if (t - lastShot < 0.18) return;
+  lastShot = t;
+  beam = { age: 0 };
+  fireFlash = BEAM_LIFE; pew();
+}
+
+function explode(m) {
+  const spr = m.spr[0], cx = m.x + spr.box.x + spr.box.w / 2, cy = m.y + spr.box.y + spr.box.h / 2;
+  const cols = ['#ffffff', '#ffe066', '#ff8fb1', '#8ff0ff', mouseSprites[m.v].color, '#ffd23f'];
+  for (let i = 0; i < 18; i++) {
+    const a = Math.random() * Math.PI * 2, s = 18 + Math.random() * 60;
+    parts.push({ x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0, max: 0.55 + Math.random() * 0.6,
+      c: cols[i % cols.length], big: i % 3 !== 0 });
+  }
+  pops.push({ x: cx, y: cy - 6, life: 0 });
+  boom();
+}
+
+function input(e) {
+  if (e && e.type === 'keydown') {
+    if (e.repeat || e.metaKey || e.ctrlKey) return;
+    if (e.key === ' ' || e.key.startsWith('Arrow') || e.key === 'Tab' || e.key === 'Enter') e.preventDefault();
+  }
+  audio();
+  if (state === 'title') { state = 'play'; score = 0; mice = []; lasers = []; spawnIn = 0.4; }
+  fire();
+}
+addEventListener('keydown', input);
+cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.focus(); input(e); });
+cv.focus();
+
+/* ---------- update ---------- */
+function update(dt) {
+  t += dt; fireFlash = Math.max(0, fireFlash - dt);
+  for (const s of stars) { s.y += s.sp * dt; if (s.y > H) { s.y -= H + 2; s.x = Math.random() * W; } }
+
+  spawnIn -= dt;
+  if (spawnIn <= 0) {
+    spawnMouse();
+    const base = state === 'play' ? Math.max(0.7, 1.7 - score * 0.012) : 2.2;
+    spawnIn = base * (0.6 + Math.random() * 0.8);
+  }
+  for (const m of mice) { m.age += dt; m.y += m.vy * dt; }
+  mice = mice.filter(m => m.y < H + 4);
+
+  shake = Math.max(0, shake - dt);
+  if (beam) {
+    beam.age += dt;
+    if (beam.age > BEAM_LIFE) beam = null;
+    else {
+      const g = beamGeom();
+      for (const m of mice) {                     // everything in the line gets vaporized
+        const b = m.spr[0].box, mx = m.x + Math.sin(m.age * 2 + m.sway) * 1.5;
+        if (g.tip < mx + b.x + b.w && g.x0 > mx + b.x && g.y - 2 < m.y + b.y + b.h && g.y + 6 > m.y + b.y) {
+          m.dead = true; explode(m); shake = 0.12;
+          if (state === 'play') { score++; if (score > best) { best = score; try { localStorage.setItem('mimsyBlastrLaserBest', best); } catch (e) {} } }
+        }
+      }
+      mice = mice.filter(m => !m.dead);
+      if (Math.random() < 0.7) {                  // sparks off the beam
+        const sx = g.tip + Math.random() * (g.x0 - g.tip);
+        parts.push({ x: sx, y: g.y + 2, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 50, life: 0, max: 0.25 + Math.random() * 0.2, c: Math.random() < 0.5 ? '#ffffff' : '#ff8fb1', big: false });
+      }
+    }
+  }
+
+  for (const p of parts) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96; }
+  parts = parts.filter(p => p.life < p.max);
+  for (const p of pops) { p.life += dt; p.y -= 14 * dt; }
+  pops = pops.filter(p => p.life < 0.8);
+}
+
+/* ---------- draw ---------- */
+function beamGeom() {
+  const p = mimsyPose();
+  const x0 = MIMSY_X + EYES_X[1] + 2;              // starts at the far eye
+  return { x0, tip: Math.max(-4, x0 - beam.age * BEAM_SPEED), y: p.y + EYE_Y[p.frame], p };
+}
+function drawBeam() {
+  const g = beamGeom(), fade = Math.min(1, (BEAM_LIFE - beam.age) / 0.12);
+  const len = g.x0 - g.tip, j = Math.random() < 0.5 ? 1 : 0;   // flicker
+  const band = (h, c, a) => { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.fillRect(Math.round(g.tip), g.y + 2 - h / 2, Math.round(len), h); };
+  band(Math.round((14 + j * 2) * fade), '#ff2e63', 0.22);
+  band(Math.max(2, Math.round((8 + j) * fade)), '#ff2e63', 1);
+  band(Math.max(2, Math.round(6 * fade)), '#ff8fb1', 1);
+  band(Math.max(1, Math.round(2 * fade)) + (fade > 0.5 ? 0 : 0), '#ffffff', 1);
+  ctx.globalAlpha = 1;
+  // eye flares
+  ctx.fillStyle = '#ffffff';
+  for (const ex of EYES_X) {
+    const cx = MIMSY_X + ex, cy = g.y + 2;
+    ctx.fillRect(cx - 4 - j, cy - 1, 9 + j * 2, 2); ctx.fillRect(cx - 1, cy - 4 - j, 2, 8 + j * 2);
+  }
+  // tip burst while the beam is still travelling
+  if (g.tip > -4) { ctx.fillStyle = '#ffe066'; ctx.fillRect(Math.round(g.tip) - 2, g.y - 2, 4, 8); }
+}
+
+function draw() {
+  ctx.save();
+  if (shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 4), Math.round((Math.random() - 0.5) * 4));
+  ctx.fillStyle = '#05040d'; ctx.fillRect(-4, -4, W + 8, H + 8);
+  for (const s of stars) {
+    const tw = s.big && Math.sin(t * 4 + s.tw) > 0.6;
+    ctx.fillStyle = s.c;
+    const x = Math.round(s.x), y = Math.round(s.y);
+    if (s.big || tw) { ctx.fillRect(x, y - 1, 1, 3); ctx.fillRect(x - 1, y, 3, 1); } else ctx.fillRect(x, y, 1, 1);
+  }
+
+  for (const m of mice) {
+    const f = m.pose === 'run' ? Math.floor(m.age * 7) % 2 : (((m.age + m.blinkSeed) % 2.6) < 0.14 ? 1 : 0);
+    ctx.drawImage(m.spr[f], Math.round(m.x + Math.sin(m.age * 2 + m.sway) * 1.5), Math.round(m.y));
+  }
+
+
+  const p = mimsyPose();
+  const spr = (fireFlash > 0 ? mimsyFire : mimsyFrames)[p.frame];
+  ctx.drawImage(spr, MIMSY_X, p.y);
+  if (beam) drawBeam();
+  if (fireFlash > 0) {                            // eye glow
+    ctx.fillStyle = '#ff2e63';
+    for (const ex of EYES_X) { ctx.fillRect(MIMSY_X + ex - 2, p.y + EYE_Y[p.frame], 2, 4); ctx.fillRect(MIMSY_X + ex + 2, p.y + EYE_Y[p.frame], 2, 4); }
+  }
+
+  for (const q of parts) {
+    const a = 1 - q.life / q.max, x = Math.round(q.x), y = Math.round(q.y);
+    ctx.globalAlpha = Math.min(1, a * 1.6); ctx.fillStyle = q.c;
+    if (q.big && a > 0.35) { ctx.fillRect(x, y - 1, 1, 3); ctx.fillRect(x - 1, y, 3, 1); }
+    else ctx.fillRect(x, y, 1, 1);
+  }
+  ctx.globalAlpha = 1;
+  for (const q of pops) { ctx.globalAlpha = Math.max(0, 1 - q.life / 0.8); text('+1', q.x, q.y, 1, '#ffe066', 'center'); }
+  ctx.globalAlpha = 1;
+
+  if (state === 'title') {
+    const ty = Math.round((H - 200) / 2);  // keep the title centered on tall screens
+    text('MIMSY', MIMSY_X / 2, ty + 46, 5, '#ffffff', 'center', '#ff2e63');
+    text('BLASTR', MIMSY_X / 2, ty + 80, 5, '#ffe066', 'center', '#ff2e63');
+    if (Math.floor(t * 2) % 2 === 0) text('PRESS ANY KEY', MIMSY_X / 2, ty + 124, 2, '#9fe8ff', 'center');
+    text('DEADLY LASER EDITION', MIMSY_X / 2, ty + 146, 1, '#8b86c4', 'center', null);
+    if (best) text('BEST ' + best, MIMSY_X / 2, ty + 160, 1, '#8b86c4', 'center', null);
+  } else {
+    text('SCORE', 6, 6, 1, '#8b86c4', 'left', null);
+    text(String(score), 6, 13, 2, '#ffffff');
+    text('BEST ' + best, W - 6, 6, 1, '#8b86c4', 'right', null);
+  }
+  ctx.restore();
+}
+
+addEventListener('resize', fit); fit();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

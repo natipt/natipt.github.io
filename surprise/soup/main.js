@@ -1150,6 +1150,7 @@ function stopUsing() {
     u.fromPos = item.position.clone(); u.fromQuat = item.quaternion.clone(); u.fromScale = item.scale.x;
     u.toScale = slotScale(u.entry.slot, item.userData.width?.() ?? 2.5); // open or closed changes its size
     putBackButton.hidden = true;
+    playButton.hidden = true;
     pagePrompt.hidden = true;
 }
 
@@ -1178,6 +1179,22 @@ updaters.push((dt) => {
                 putBackButton.hidden = false; 
                 const tab = window.open(MIMSYBLASTR_URL, '_blank');
                 if (!tab) playButton.hidden = false;
+            }
+        } else if (u.phase === 'out') {                        // fly back to its inventory slot, Game Boy shrinks away
+            u.t = Math.min(u.t + dt / FOCUS.duration, 1);
+            const e = ease(u.t);
+            slotPoint(u.entry.slot, _slotPos);                 // camera space again (stopUsing did camera.attach)
+            item.position.lerpVectors(u.fromPos, _slotPos, e);
+            item.quaternion.slerpQuaternions(u.fromQuat, _identity, e);
+            item.scale.setScalar(lerp(u.fromScale, u.toScale, e));
+            gameboy.scale.setScalar(GB_SCALE * (1 - e));
+            if (u.t === 1) {
+                gameboy.rotation.x = GB_TILT;                  // re-tilt for the next insert
+                u.entry.using = false;
+                u.entry.join = 0;
+                u.entry.toScale = u.toScale;
+                using = null;
+                controls.enabled = true;
             }
         }
         return;
