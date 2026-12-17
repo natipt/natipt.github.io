@@ -523,6 +523,9 @@ const GIFT_DIALOG = {
         { who: 'nati', img: 'pixel-nati.png', text: 'So I ostensibly tried to make her a little kitty videogame?' },
         { who: 'nati', img: 'pixel-nati-serious.png', text: 'It may or may not be playable by a cat by sort of walking on the computer keyboard.' },
         { who: 'nati', img: 'pixel-nati-serious.png', text: 'And it may or may not be vaguely amusing for a human.' }
+    ], 
+    'souplight': [
+        { who: 'nati', img: 'pixel-nati.png', text: 'A 4nd anniversary reprinting of the seminal 2022 classic by Leah... AUTOGRAPHED BY THE AUTHOR HERSELF!!!' }
     ]
 }
 
@@ -1111,11 +1114,12 @@ window.addEventListener('keydown', (e) => {
 
 const mimsyBlastr = await buildCartridge({ labelImage: 'mimsy-blastr.png' });
 
-const souplight = await buildBook([], {coverImage: 'souplight.png', coverColor: '#000000'});
+const souplight = await buildBook(['souplight1.png'], {coverImage: 'souplight.png', coverColor: '#000000'});
 Object.assign(souplight.userData, {
     promptDrop: 0.55,   // same as the book of mimmy: clears the bottom of a book at 0.6 scale
-    width: () => 1.4,   // closed book's biggest side (it has no pages, so it never opens)
+    width: () => (souplight.userData.closed ? 1.4 : 2.2), // closed it's taller than wide; open it's a two-page spread
 });
+updaters.push((dt) => souplight.userData.update(dt)); // animates the cover opening/closing
 
 
 // inventory use handlers  -------------
@@ -1143,7 +1147,13 @@ function readingPose(outPos, outQuat) {
 function useItem(entry) {
     if (using) return;
     if (entry.item === mimsyBlastr) return useCartridge(entry);
-    if (using || entry.name !== 'the book of mimmy') return;
+    if (using || entry.name !== 'the book of mimmy' && entry.name !== 'souplight') return;
+    if (entry.item === souplight) {   // download the ebook right on the click (counts as user-initiated, so it isn't blocked)
+        const a = document.createElement('a');
+        a.href = 'souplight.epub';
+        a.download = 'souplight.epub'; // save it instead of navigating to it
+        a.click();
+    }
     const item = entry.item; 
     scene.attach(item); // out of camera space and into world space
     entry.using = true;
@@ -1163,6 +1173,7 @@ function stopUsing() {
     u.phase = 'out'; u.t = 0;
     u.from = { cam: camera.position.clone(), target: controls.target.clone() };
     u.fromPos = item.position.clone(); u.fromQuat = item.quaternion.clone(); u.fromScale = item.scale.x;
+    if (item === souplight && !souplight.userData.closed) souplight.userData.prev(); // close it first, so width() sizes it as closed
     u.toScale = slotScale(u.entry.slot, item.userData.width?.() ?? 2.5); // open or closed changes its size
     putBackButton.hidden = true;
     playButton.hidden = true;
@@ -1224,7 +1235,10 @@ updaters.push((dt) => {
             item.position.lerpVectors(u.fromPos, _readPos, e);
             item.quaternion.slerpQuaternions(u.fromQuat, _readQuat, e);
             item.scale.setScalar(lerp(u.fromScale, 0.6, e));      // 0.6 = the size it had out of its gift
-            if (u.t === 1) u.phase = 'held';
+            if (u.t === 1) {
+                u.phase = 'held';
+                if (item === souplight && souplight.userData.closed) souplight.userData.next(); // flip the cover open to the page
+            }
     }else if (u.phase === 'held') {                          // still, no spin: read with the arrow keys
         readingPose(item.position, item.quaternion);
         putBackButton.hidden = false;
