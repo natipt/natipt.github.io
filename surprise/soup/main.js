@@ -1381,3 +1381,15 @@ function introDone() {
 
     tick();
 }
+
+// -- TEST: Game Boy (gameboy.js) --------------------------------------------
+// floats between the home camera and the tree, so it sits in the middle of the screen once the intro pan ends.
+// It sways side to side so you can see its edges. Delete this whole block when you're done looking.
+import { buildGameboy } from './gameboy.js';
+const testGameboy = await buildGameboy();          // try: buildGameboy({ colors: { body: '#ff8fb1' } })
+testGameboy.position.lerpVectors(INTRO.homeTarget, INTRO.homeCam, 0.45); // 45% of the way from the tree center to the camera
+testGameboy.scale.setScalar(0.4);                  // ~1.5 units tall
+scene.add(testGameboy);
+const testGameboyYaw = Math.atan2(INTRO.homeCam.x - testGameboy.position.x, INTRO.homeCam.z - testGameboy.position.z); // face the camera
+updaters.push((dt, t) => { testGameboy.rotation.y = testGameboyYaw + Math.sin(t * 0.8) * 0.7; });
+window.testGameboy = testGameboy;                  // TEMP: poke at it in the console
