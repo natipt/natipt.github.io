@@ -517,6 +517,15 @@ const giftSpecs = [
     { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6', item: 'mixtape' }, // WILL CONTAIN THE MIXTAPE
 ];
 
+const GIFT_DIALOG = { 
+    'mimsy blastr': [
+        { who: 'nati', img: 'pixel-nati-serious.png', text: 'Um... your wishlist said you wanted toys of Mimsy...' },
+        { who: 'nati', img: 'pixel-nati.png', text: 'So I ostensibly tried to make her a little kitty videogame?' },
+        { who: 'nati', img: 'pixel-nati-serious.png', text: 'It may or may not be playable by a cat by sort of walking on the computer keyboard.' },
+        { who: 'nati', img: 'pixel-nati-serious.png', text: 'And it may or may not be vaguely amusing for a human.' }
+    ]
+}
+
 const gifts = [];
 
 for (const [i, spec] of giftSpecs.entries()) {
@@ -790,7 +799,12 @@ function revealGift(f) {
         // innerHTML (not textContent) so the item name can be wrapped in a span; styled green by .item-name in soup.html
         itemPrompt.innerHTML = `${isTouch ? 'Tap' : 'Press Enter'} to add <span class="item-name">${g.userData.item}</span> to Inventory`;
             // + (f.item.userData.pages ? '<br>← → to turn the pages' : '');
-        itemPrompt.hidden = false;
+            const talk = GIFT_DIALOG[g.userData.item];
+            if (talk) {
+                playDialog(talk, () => {itemPrompt.hidden = false;})
+            } else {
+                itemPrompt.hidden = false;
+            }
     }
 
     const explosionPos = burstPos.clone().project(camera); // (project changes the vector, so use a copy)
@@ -1319,9 +1333,8 @@ updaters.push((dt) => {
   }
 });
 
-// once the tree is in view
-function introDone() {
-    // Create this
+function playDialog(lines, onDone) {
+       // Create this
     // <div id="dialog">
     //     <div id="dialog-content">
     //         <img src="pixel-nati.png"></img>
@@ -1377,18 +1390,11 @@ function introDone() {
     
     document.body.appendChild(dialog);
 
-    img.src = 'pixel-nati-hidden.png';
-    name.textContent = 'SECRET SANYO';
+    img.src = lines[0].img;
+    name.textContent = lines[0].who.toUpperCase();
+    dialogContent.classList.toggle('right', lines[0].side === 'right');
     next.textContent = '▼';
 
-    const lines = [
-        { who: "secret sanyo", img: 'pixel-nati-hidden.png',   hidden: true, text: "Soup, welcome to your XMAS tree!" },
-        { who: "secret sanyo", img: 'pixel-nati-hidden.png',  hidden: true, text: "Before you can explore and start opening your gifts... can you guess who I am?" },
-        { who: "soup", img: 'pixel-soup-serious.png', side: "right", text: "Hmm, let me think..."},
-        { who: "soup", img: 'pixel-soup-smile.png', side: "right", text: "I think it's ", ask: true, retryText: "Hmm, no... maybe it's " }, // retryText: retyped after a wrong guess
-        { who: "nati", img: 'pixel-nati.png',   reveal: true, text: "It's me, Nati! You got it!" },
-        { who: "nati", img: 'pixel-nati.png',    text: "Drag to pan around the tree, and click your presents to see what's inside!" },
-    ];
     let line = 0, chars = 0;
     function tick() {
         typed.textContent = lines[line].text.slice(0, ++chars);
@@ -1413,7 +1419,8 @@ function introDone() {
         }
         if (line === lines.length - 1) {     // that was the last line: close the dialog
             dialog.remove();
-            controls.enabled = true;         // only now can you orbit the tree
+            window.removeEventListener('keydown', onKey, true);
+            onDone?.();
             return;
         }
         line++; chars = 0;
@@ -1433,8 +1440,26 @@ function introDone() {
         e.stopPropagation();                // typed letters must not reach the window's key handlers (e.g. "Press A")
         if (e.key === 'Enter') advance();
     });
+    const onKey = (e) => {
+        if (e.key !== 'Enter' || e.repeat || e.target === answer) return;
+        e.stopImmediatePropagation();
+        advance();
+    };
+    window.addEventListener('keydown', onKey, true);
 
     tick();
+}
+
+// once the tree is in view
+function introDone() {
+    playDialog([
+        { who: "secret sanyo", img: 'pixel-nati-hidden.png',   hidden: true, text: "Soup, welcome to your XMAS tree!" },
+        { who: "secret sanyo", img: 'pixel-nati-hidden.png',  hidden: true, text: "Before you can explore and start opening your gifts... can you guess who I am?" },
+        { who: "soup", img: 'pixel-soup-serious.png', side: "right", text: "Hmm, let me think..."},
+        { who: "soup", img: 'pixel-soup-smile.png', side: "right", text: "I think it's ", ask: true, retryText: "Hmm, no... maybe it's " }, // retryText: retyped after a wrong guess
+        { who: "nati", img: 'pixel-nati.png',   reveal: true, text: "It's me, Nati! You got it!" },
+        { who: "nati", img: 'pixel-nati-serious.png',    text: "Drag to pan around the tree, and click your presents to see what's inside!" },
+    ], () => { controls.enabled = true; });
 }
 
 
