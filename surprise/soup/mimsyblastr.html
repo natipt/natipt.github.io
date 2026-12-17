@@ -16,7 +16,7 @@ canvas{position:fixed;inset:0;display:block;image-rendering:pixelated;image-rend
 </style>
 </head>
 <body>
-<canvas id="game" tabindex="0" aria-label="Mimsy Blastr deadly laser edition. Press any key or tap to fire."></canvas>
+<canvas id="game" tabindex="0" aria-label="Mimsy Blastr deadly laser. Press any key or tap to fire."></canvas>
 <span id="mute" role="button" tabindex="0">sound on</span>
 <script>
 {
@@ -301,8 +301,8 @@ function draw() {
     const ty = Math.round((H - 200) / 2);  // keep the title centered on tall screens
     text('MIMSY', MIMSY_X / 2, ty + 46, 5, '#ffffff', 'center', '#ff2e63');
     text('BLASTR', MIMSY_X / 2, ty + 80, 5, '#ffe066', 'center', '#ff2e63');
-    if (Math.floor(t * 2) % 2 === 0) text('PRESS ANY KEY', MIMSY_X / 2, ty + 124, 2, '#9fe8ff', 'center');
-    text('DEADLY LASER EDITION', MIMSY_X / 2, ty + 146, 1, '#8b86c4', 'center', null);
+    text('DEADLY LASER', MIMSY_X / 2, ty + 112, 2.5, '#8b86c4', 'center', null);
+    if (Math.floor(t * 2) % 2 === 0) text('PRESS ANY KEY', MIMSY_X / 2, ty + 146, 2, '#9fe8ff', 'center');
     if (best) text('BEST ' + best, MIMSY_X / 2, ty + 160, 1, '#8b86c4', 'center', null);
   } else {
     text('SCORE', 6, 6, 1, '#8b86c4', 'left', null);
