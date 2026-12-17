@@ -513,7 +513,7 @@ const giftSpecs = [
     { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a' },
     { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc', item: 'the book of mimmy' }, // WILL CONTAIN THE BOOK
     { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e', item: 'souplight' }, 
-    { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d' },
+    { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d', item: 'rick' }, // plays rick.mp4 (no inventory item)
     { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6', item: 'mixtape' }, // WILL CONTAIN THE MIXTAPE
 ];
 
@@ -526,6 +526,10 @@ const GIFT_DIALOG = {
     ], 
     'souplight': [
         { who: 'nati', img: 'pixel-nati.png', text: 'A 4nd anniversary reprinting of the seminal 2022 classic by Leah... AUTOGRAPHED BY THE AUTHOR HERSELF!!!' }
+    ],
+    'rick': [
+        { who: 'nati', img: 'pixel-nati.png', text: "We're no strangers to love... you know the rules... ‧₊˚♪ 𝄞₊˚⊹ ♫ ‧₊˚♬ ⊹˚₊ doo doo..."},
+        { who: 'nati', img: 'pixel-nati-serious.png', text: "Is Rickrolling still a thing? I guess this settles the question of whether I am Gen Z or Millenial."}
     ]
 }
 
@@ -702,6 +706,12 @@ function openGift() {
     focus.phase = 'opening';
     focus.t = 0;
 
+    if (focus.gift.userData.item === 'rick') {
+        // "unlock" the video during this click: browsers only allow play() with sound inside a user gesture,
+        // and the real play() happens ~a second later in revealGift. Pause again unless it's already been revealed.
+        rick.play().then(() => { if (!rick.classList.contains('show')) rick.pause(); }).catch(() => {});
+    }
+
     buttonRow.hidden = true;
 }
 
@@ -788,6 +798,11 @@ function revealGift(f) {
         f.item.lookAt(camera.position);
         f.item.scale.setScalar(0.5);
         scene.add(f.item);
+    }
+    else if (g.userData.item === 'rick') { // no item: the video pops up instead (f.item stays null, so no inventory prompt)
+        rick.currentTime = 0;
+        rick.classList.add('show');
+        rick.play().catch(() => {});
     }
     else if (g.userData.item === 'souplight') {
         f.item = souplight; 
@@ -1069,7 +1084,27 @@ openButton.addEventListener('click', openGift);
 buttonRow.appendChild(closeButton);
 buttonRow.appendChild(openButton);
 bottomHud.prepend(buttonRow); // first child = on top of the inventory row
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape') unfocusGift(); });
+window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (rick.classList.contains('show')) return closeRick(); // Escape closes the video (which also sends the camera home)
+    unfocusGift();
+});
+
+// the yellow gift's video: in the page from the start (invisible, scale 0) so it preloads; .show pops it up (CSS in soup.html)
+const rick = document.createElement('video');
+rick.id = 'rick';
+rick.src = 'rick.mp4';
+rick.preload = 'auto';    // start downloading now so it plays right away
+rick.playsInline = true;  // iOS: play in the page, not fullscreen
+document.body.appendChild(rick);
+function closeRick() {
+    rick.classList.remove('show');
+    rick.pause();
+    rick.currentTime = 0;
+    unfocusGift();        // camera swings back home
+}
+rick.addEventListener('click', closeRick); // click the video to dismiss it
+rick.addEventListener('ended', closeRick);
 
 const canvas = renderer.domElement;
 let downX = 0, downY = 0;

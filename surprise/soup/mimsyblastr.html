@@ -53,7 +53,7 @@ function makeSprite(grid, colors, flip, S = 1) {
 const M = DATA.mimsy;
 const MS = 2; // Mimsy is drawn at 2x so she's the star
 const mimsyFrames = M.frames.map(f => makeSprite(f, M.colors, false, MS));
-const laserEyes = Object.assign({}, M.colors, { H: '#ffffff' });
+const laserEyes = Object.assign({}, M.colors, { H: '#ff2e63' }); // red eyes while firing
 const mimsyFire = M.frames.map(f => makeSprite(f, laserEyes, false, MS));
 const EYES_X = [5 * MS, 10 * MS], EYE_Y = [8 * MS, 9 * MS]; // eye pixel positions per frame (frame 2 is squashed down 1px)
 
@@ -282,10 +282,6 @@ function draw() {
   const spr = (fireFlash > 0 ? mimsyFire : mimsyFrames)[p.frame];
   ctx.drawImage(spr, MIMSY_X, p.y);
   if (beam) drawBeam();
-  if (fireFlash > 0) {                            // eye glow
-    ctx.fillStyle = '#ff2e63';
-    for (const ex of EYES_X) { ctx.fillRect(MIMSY_X + ex - 2, p.y + EYE_Y[p.frame], 2, 4); ctx.fillRect(MIMSY_X + ex + 2, p.y + EYE_Y[p.frame], 2, 4); }
-  }
 
   for (const q of parts) {
     const a = 1 - q.life / q.max, x = Math.round(q.x), y = Math.round(q.y);
