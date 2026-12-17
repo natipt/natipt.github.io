@@ -513,7 +513,7 @@ const giftSpecs = [
     { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a' },
     { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc', item: 'the book of mimmy' }, // WILL CONTAIN THE BOOK
     { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e', item: 'souplight' }, 
-    { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d', item: 'rick' }, // plays rick.mp4 (no inventory item)
+    { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d', item: 'rick' }, // plays rick.mp4 big, then it becomes a little video screen you can keep
     { w: 0.60, h: 0.30, d: 0.40, pattern: 'plaid',   bg: '#d95599', fg: '#ffd9e6', item: 'mixtape' }, // WILL CONTAIN THE MIXTAPE
 ];
 
@@ -799,10 +799,17 @@ function revealGift(f) {
         f.item.scale.setScalar(0.5);
         scene.add(f.item);
     }
-    else if (g.userData.item === 'rick') { // no item: the video pops up instead (f.item stays null, so no inventory prompt)
+    else if (g.userData.item === 'rick') { // plays big first; after 4 s it shrinks into the little screen (rickToSmall)
+        f.item = rickScreen;
+        f.item.position.copy(burstPos);
+        f.item.lookAt(camera.position);
+        f.item.scale.setScalar(0.35);
+        f.item.visible = false;                // hidden while the big overlay plays
+        scene.add(f.item);
         rick.currentTime = 0;
         rick.classList.add('show');
         rick.play().catch(() => {});
+        rickTimer = setTimeout(rickToSmall, 4000);
     }
     else if (g.userData.item === 'souplight') {
         f.item = souplight; 
@@ -818,7 +825,9 @@ function revealGift(f) {
         itemPrompt.innerHTML = `${isTouch ? 'Tap' : 'Press Enter'} to add <span class="item-name">${g.userData.item}</span> to Inventory`;
             // + (f.item.userData.pages ? '<br>← → to turn the pages' : '');
             const talk = GIFT_DIALOG[g.userData.item];
-            if (talk) {
+            if (g.userData.item === 'rick') {
+                // nothing yet: rickToSmall starts its dialog (and then the prompt) once the big video shrinks
+            } else if (talk) {
                 playDialog(talk, () => {itemPrompt.hidden = false;})
             } else {
                 itemPrompt.hidden = false;
@@ -928,6 +937,7 @@ const inventory = []; // every collected item: { item, slot, name, landed, hover
 function collectItem() {
     const f = focus;
     if (!f || f.phase !=="revealed" || !f.item) return;
+    if (f.item === rickScreen && !rickScreen.visible) return; // Enter during the big 4 s: not yet
     const item = f.item, slot = slots[f.gift.userData.index];
     inventoryBar.hidden = false;
 
@@ -992,7 +1002,7 @@ updaters.push((dt) => {
       // join the shared spin: a new item lands facing front, then blends into the shared rotation over ~0.6 s
       // (snapping straight to the shared angle would make it jump)
       entry.join = Math.min(entry.join + dt / 0.6, 1);
-      _spinQ.slerpQuaternions(_identity, _sharedQ, ease(entry.join));
+      _spinQ.slerpQuaternions(_identity, entry.item.userData.spins === false ? _identity : _sharedQ, ease(entry.join)); // spins:false items stay facing front
       _hoverQ.setFromAxisAngle(_zAxis, INV_HOVER.tilt);
       entry.item.quaternion.slerpQuaternions(_spinQ, _hoverQ, entry.hoverK); // spinning <-> facing forward, tilted
       entry.item.scale.setScalar(entry.toScale * lerp(1, INV_HOVER.scale, entry.hoverK));
@@ -1086,7 +1096,7 @@ buttonRow.appendChild(openButton);
 bottomHud.prepend(buttonRow); // first child = on top of the inventory row
 window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (rick.classList.contains('show')) return closeRick(); // Escape closes the video (which also sends the camera home)
+    if (rick.classList.contains('show')) return rick.click(); // same as clicking the big video: shrink it
     unfocusGift();
 });
 
@@ -1096,15 +1106,35 @@ rick.id = 'rick';
 rick.src = 'rick.mp4';
 rick.preload = 'auto';    // start downloading now so it plays right away
 rick.playsInline = true;  // iOS: play in the page, not fullscreen
+rick.loop = true;         // it keeps playing in the inventory
 document.body.appendChild(rick);
-function closeRick() {
+
+// the small version: a little screen whose texture IS the same <video>, so big and small always show the same playback
+const rickTex = new THREE.VideoTexture(rick);
+rickTex.colorSpace = THREE.SRGBColorSpace;
+const RICK_W = 1.6, RICK_H = 0.9;                    // 16:9, like rick.mp4 (854x480)
+const rickFrame = toonMaterial({ color: '#2b2a33' });
+const rickScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(RICK_W, RICK_H, 0.08),
+    [rickFrame, rickFrame, rickFrame, rickFrame,
+     new THREE.MeshBasicMaterial({ map: rickTex }),  // box face 4 = +z = the front: the video
+     rickFrame]);
+addOutlines(rickScreen, '#2a1f3d');
+Object.assign(rickScreen.userData, { width: () => RICK_W, spins: false, promptDrop: 0.4 });
+let rickTimer = null;
+
+// big overlay -> the little screen in front of the camera, then the dialog, then "add to inventory"
+function rickToSmall() {
+    clearTimeout(rickTimer);
+    if (focus?.item !== rickScreen || rickScreen.visible) return;
     rick.classList.remove('show');
-    rick.pause();
-    rick.currentTime = 0;
-    unfocusGift();        // camera swings back home
+    rickScreen.visible = true;
+    playDialog(GIFT_DIALOG['rick'], () => { itemPrompt.hidden = false; });
 }
-rick.addEventListener('click', closeRick); // click the video to dismiss it
-rick.addEventListener('ended', closeRick);
+rick.addEventListener('click', () => {
+    if (focus?.item === rickScreen) rickToSmall();   // still opening the gift: skip ahead to the small screen
+    else rick.classList.remove('show');              // opened from the inventory: back to the little square
+});
 
 const canvas = renderer.domElement;
 let downX = 0, downY = 0;
@@ -1184,6 +1214,7 @@ const MIXTAPE_URL = 'https://open.spotify.com/playlist/4YQFboa4M98KofXL8BRM95';
 function useItem(entry) {
     if (using) return;
     if (entry.name === 'mixtape') { window.open(MIXTAPE_URL, '_blank', 'noopener'); return; }
+    if (entry.name === 'rick') { rick.classList.add('show'); rick.play().catch(() => {}); return; } // the little screen -> big again
     if (entry.item === mimsyBlastr) return useCartridge(entry);
     if (using || entry.name !== 'the book of mimmy' && entry.name !== 'souplight') return;
     if (entry.item === souplight) {   // download the ebook right on the click (counts as user-initiated, so it isn't blocked)
