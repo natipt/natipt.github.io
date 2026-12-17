@@ -1126,6 +1126,8 @@ function readingPose(outPos, outQuat) {
 }
 
 function useItem(entry) {
+    if (using) return;
+    if (entry.item === mimsyBlastr) return useCartridge(entry);
     if (using || entry.name !== 'the book of mimmy') return;
     const item = entry.item; 
     scene.attach(item); // out of camera space and into world space
@@ -1154,6 +1156,33 @@ function stopUsing() {
 updaters.push((dt) => {
     if (!using) return;
     const u = using, item = u.entry.item;
+
+    if (u.kind === 'cart') {
+        if (u.phase === 'in') {
+            u.t = Math.min(u.t + dt / FOCUS.duration, 1);
+            const e = ease(u.t);
+            // gameboy.scale.setScalar(GB_SCALE * Math.min(u.t * 3, 1));
+            u.curve.getPoint(e, item.position);
+            item.quaternion.slerpQuaternions(u.fromQuat, _slotQuat, e);
+            item.scale.setScalar(lerp(u.fromScale, CART_IN_SLOT_SCALE, e));
+            if (u.t === 1) { u.phase = 'insert'; u.t = -0.25; }
+        } else if (u.phase === 'insert') {
+            u.t = Math.min(u.t + dt / 0.4, 1);
+            item.position.lerpVectors(SLOT.beforeInsert, SLOT.slot, easeBackIn(Math.max(u.t, 0)));
+            if (u.t === 1) { u.phase = 'settle'; u.t = -0.15; }
+        } else if (u.phase === 'settle') {
+            u.t = Math.min(u.t + dt / 0.6, 1);                           // 0.6 s turn
+            gameboy.rotation.x = lerp(GB_TILT, 0, ease(Math.max(u.t, 0)));
+            if (u.t === 1) { 
+                u.phase = 'held'; 
+                putBackButton.hidden = false; 
+                const tab = window.open(MIMSYBLASTR_URL, '_blank');
+                if (!tab) playButton.hidden = false;
+            }
+        }
+        return;
+    }
+
     u.t = Math.min(u.t + dt / FOCUS.duration, 1);
     const e = ease(u.t);
 
@@ -1206,6 +1235,14 @@ putBackButton.hidden = true;
 putBackButton.addEventListener('click', stopUsing);
 bottomHud.prepend(putBackButton);             // in the bottom stack, above the inventory row
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') stopUsing(); });
+
+
+const playButton = document.createElement('button');
+playButton.className = 'retro-btn retro-btn-pink';
+playButton.textContent = 'play';
+playButton.hidden = true;
+playButton.addEventListener('click', () => window.open(MIMSY_URL, '_blank'));
+bottomHud.prepend(playButton);
 
 // ---------------------------------------------------------------------------
 // TEMP: cartridge draft. Remove once it's in the red mimsy gift.
@@ -1382,14 +1419,43 @@ function introDone() {
     tick();
 }
 
-// -- TEST: Game Boy (gameboy.js) --------------------------------------------
-// floats between the home camera and the tree, so it sits in the middle of the screen once the intro pan ends.
-// It sways side to side so you can see its edges. Delete this whole block when you're done looking.
+
+// GAMEBOY FOR MIMSY BLASTR
 import { buildGameboy } from './gameboy.js';
-const testGameboy = await buildGameboy();          // try: buildGameboy({ colors: { body: '#ff8fb1' } })
-testGameboy.position.lerpVectors(INTRO.homeTarget, INTRO.homeCam, 0.45); // 45% of the way from the tree center to the camera
-testGameboy.scale.setScalar(0.4);                  // ~1.5 units tall
-scene.add(testGameboy);
-const testGameboyYaw = Math.atan2(INTRO.homeCam.x - testGameboy.position.x, INTRO.homeCam.z - testGameboy.position.z); // face the camera
-updaters.push((dt, t) => { testGameboy.rotation.y = testGameboyYaw + Math.sin(t * 0.8) * 0.7; });
-window.testGameboy = testGameboy;                  // TEMP: poke at it in the console
+const gameboy = await buildGameboy();          // buildGameboy({ colors: { body: '#ff8fb1' } })
+camera.add(gameboy);
+screenToCamera(0, 0.15, 5, gameboy.position);
+const GB_TILT = 0.5;
+const MIMSYBLASTR_URL = 'mimsyblastr.html';
+gameboy.rotation.set(GB_TILT, 0, 0); 
+gameboy.scale.setScalar(0); 
+const GB_SCALE = 0.5; 
+
+// from Snokke's cartridges-config.ts, in the Game Boy's own (local) space
+const SLOT = {
+    middle:       new THREE.Vector3(-2.6, 3.6, 1.2),
+    beforeInsert: new THREE.Vector3(0, 2.8, -0.28),
+    slot:         new THREE.Vector3(0, 1.03, -0.28),
+  };
+const CART_IN_SLOT_SCALE = 1.25; 
+
+const _slotQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)); // label facing back
+
+function easeBackIn(t) {
+    const c1 = 1.70158;
+    return (c1 + 1) * t * t * t - c1 * t * t;
+}
+
+function useCartridge(entry) {
+    const cart = entry.item;
+    entry.using = true;
+    gameboy.scale.setScalar(GB_SCALE);
+    gameboy.attach(cart);
+    using = {
+        entry, kind: 'cart', phase: 'in', t:0,
+        curve: new THREE.QuadraticBezierCurve3(cart.position.clone(), SLOT.middle, SLOT.beforeInsert),
+        fromQuat: cart.quaternion.clone(), 
+        fromScale: cart.scale.x,
+    };
+    controls.enabled = false;
+}
