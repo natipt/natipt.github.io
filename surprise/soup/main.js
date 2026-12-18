@@ -519,7 +519,7 @@ const giftSpecs = [
 
 const GIFT_DIALOG = { 
     'mimsy blastr': [
-        { who: 'nati', img: 'pixel-nati-serious.png', text: 'Um... your wishlist said you wanted toys of Mimsy...' },
+        { who: 'nati', img: 'pixel-nati-serious.png', text: 'Um... your wishlist said you wanted toys for Mimsy...' },
         { who: 'nati', img: 'pixel-nati.png', text: 'So I ostensibly tried to make her a little kitty videogame?' },
         { who: 'nati', img: 'pixel-nati-serious.png', text: 'It may or may not be playable by a cat by sort of walking on the computer keyboard.' },
         { who: 'nati', img: 'pixel-nati-serious.png', text: 'And it may or may not be vaguely amusing for a human.' }
