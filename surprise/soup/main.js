@@ -510,7 +510,7 @@ const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 const giftSpecs = [
     { w: 0.55, h: 0.55, d: 0.55, pattern: 'mimsy', bg: '#e8394f', fg: '#f3e9d2', item: 'mimsy blastr' }, 
-    { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a' },
+    { w: 0.38, h: 0.55, d: 0.38, pattern: 'dots',    bg: '#3fb38a', fg: '#f6d37a', item: 'favorite recipes' },
     { w: 0.80, h: 0.25, d: 0.45, pattern: 'plaid',   bg: '#4f7fe0', fg: '#e8eefc', item: 'the book of mimmy' }, // WILL CONTAIN THE BOOK
     { w: 0.45, h: 0.35, d: 0.45, pattern: 'dots',    bg: '#fff6e6', fg: '#b3122e', item: 'souplight' }, 
     { w: 0.30, h: 0.30, d: 0.30, pattern: 'stripes', bg: '#ffc94a', fg: '#7a1f4d', item: 'rick' }, // plays rick.mp4 big, then it becomes a little video screen you can keep
@@ -810,6 +810,15 @@ function revealGift(f) {
         rick.classList.add('show');
         rick.play().catch(() => {});
         rickTimer = setTimeout(rickToSmall, 4000);
+    }
+    else if (g.userData.item === 'favorite recipes') {
+        f.item = favoriteRecipes;
+        f.item.position.copy(burstPos);
+        f.item.lookAt(camera.position);
+        f.item.rotateX(-0.5);
+        f.item.rotateY(-0.35);
+        f.item.scale.setScalar(0.6);
+        scene.add(f.item);
     }
     else if (g.userData.item === 'souplight') {
         f.item = souplight; 
@@ -1171,10 +1180,11 @@ Object.assign(bookOfMimmy.userData, {
 updaters.push((dt) => bookOfMimmy.userData.update(dt)); // animates page turns
 window.addEventListener('keydown', (e) => {
     // const revealed = focus?.phase === 'revealed' && focus.item === bookOfMimmy;  // just came out of its gift
-    const reading  = using?.phase === 'held' && using.entry.item === bookOfMimmy; // clicked from the inventory
-    if (!reading) return;                                            // any other time: arrows do nothing
-    if (e.key === 'ArrowRight') bookOfMimmy.userData.next();
-    if (e.key === 'ArrowLeft') bookOfMimmy.userData.prev();
+    const book = using?.phase === 'held' ? using.entry.item : null;     // clicked from the inventory
+    if (!book) return;      // checked first: favoriteRecipes isn't declared yet while assets load (keys can fire then)
+    if (book !== bookOfMimmy && book !== favoriteRecipes) return;     // any other item: arrows do nothing
+    if (e.key === 'ArrowRight') book.userData.next();
+    if (e.key === 'ArrowLeft') book.userData.prev();
 });
 
 const mimsyBlastr = await buildCartridge({ labelImage: 'mimsy-blastr.png' });
@@ -1185,6 +1195,17 @@ Object.assign(souplight.userData, {
     width: () => (souplight.userData.closed ? 1.4 : 2.2), // closed it's taller than wide; open it's a two-page spread
 });
 updaters.push((dt) => souplight.userData.update(dt)); // animates the cover opening/closing
+
+const favoriteRecipes = await buildBook([
+    'roasted-vegetables-tahini.png', 'pao-de-queijo.png', 'lemon-ricotta-pancakes.png',
+    'white-bean-pasta-crispy-tofu-1.png', 'white-bean-pasta-crispy-tofu-2.png', 'matar-paneer.png',
+], { coverImage: 'recipescover.png', coverColor: '#f8f4ec' });  // cover color = recipescover.png's background
+Object.assign(favoriteRecipes.userData, {
+    pages: true,
+    promptDrop: 0.55,
+    width: () => (favoriteRecipes.userData.closed ? 1.4 : 2.2),
+});
+updaters.push((dt) => favoriteRecipes.userData.update(dt)); // animates page turns
 
 
 // inventory use handlers  -------------
@@ -1216,7 +1237,7 @@ function useItem(entry) {
     if (entry.name === 'mixtape') { window.open(MIXTAPE_URL, '_blank', 'noopener'); return; }
     if (entry.name === 'rick') { rick.classList.add('show'); rick.play().catch(() => {}); return; } // the little screen -> big again
     if (entry.item === mimsyBlastr) return useCartridge(entry);
-    if (using || entry.name !== 'the book of mimmy' && entry.name !== 'souplight') return;
+    if (using || !['the book of mimmy', 'souplight', 'favorite recipes'].includes(entry.name)) return;
     if (entry.item === souplight) {   // download the ebook right on the click (counts as user-initiated, so it isn't blocked)
         const a = document.createElement('a');
         a.href = 'souplight.epub';
@@ -1311,7 +1332,7 @@ updaters.push((dt) => {
     }else if (u.phase === 'held') {                          // still, no spin: read with the arrow keys
         readingPose(item.position, item.quaternion);
         putBackButton.hidden = false;
-        if (item === bookOfMimmy) {                     // page-turning instructions just above the book
+        if (item === bookOfMimmy || item === favoriteRecipes) { // page-turning instructions just above the book
             pagePrompt.hidden = false;
             placeUnder(pagePrompt, item, -0.55);        // negative drop = above its center (~half the book's height + a gap)
         }
